@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../context/store';
 import { getDriverRegistration, getMyBusinesses } from '../services/api';
 import { Header } from './Header';
+import { CustomerFooter } from './CustomerFooter';
 import './profile-navigation.css';
 
 type MenuItem = { label: string; to: string; active?: boolean; children?: MenuItem[]; defaultExpanded?: boolean };
@@ -57,7 +58,7 @@ export function ProfileNavigation({ children }: { children: ReactNode }) {
   }
 
   if (/^\/(?:login(?:\/driver)?|register(?:\/driver)?)\/*$/i.test(pathname)) return <>{children}</>;
-  if (!token || !userType || userType === 'customer') return <><Header />{children}</>;
+  if (!token || !userType || userType === 'customer') return <><Header />{children}<CustomerFooter /></>;
 
   const query = new URLSearchParams(search);
   const section = query.get('aba');

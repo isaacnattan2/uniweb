@@ -1,0 +1,36 @@
+.customer-footer {
+  border-top: 1px solid var(--commerce-line);
+  background: white;
+  color: var(--commerce-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.customer-footer .customer-footer-content {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+  width: min(100%, 1380px);
+  max-width: none;
+  padding: 1.5rem clamp(1rem, 3vw, 2.5rem);
+}
+
+.customer-footer strong {
+  color: var(--commerce-ink);
+  font-size: 1rem;
+}
+
+.customer-footer address {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  gap: 0.25rem;
+  font-style: normal;
+}
+
+.customer-footer a {
+  color: var(--commerce-blue-dark);
+  overflow-wrap: anywhere;
+}
