@@ -8,6 +8,7 @@ import { createOrder, getBusinessPublic, getCustomerCards, getDeliveryQuote, get
 import type { DeliveryQuote, DeliveryQuoteMode, SavedDeliveryAddress } from '../services/api';
 import { DEFAULT_CARD_INSTALLMENTS, useCartStore, useAuthStore } from '../context/store';
 import { CheckoutAddress, emptyDeliveryAddress, isDeliveryAddressComplete } from '../components/CheckoutAddress';
+import { refreshCustomerCashback, useCustomerCashback } from '../components/CustomerCashback';
 import '../styles/cart.css';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -32,6 +33,8 @@ export function CartPage() {
   const [checkoutStore, setCheckoutStore] = useState('');
   const [payTogether, setPayTogether] = useState(true);
   const [couponCode, setCouponCode] = useState('');
+  const [useCashback, setUseCashback] = useState(false);
+  const cashbackBalance = useCustomerCashback();
   const [availability, setAvailability] = useState<{ key: string; stores: Record<string, {
     methods: StorePaymentMethod[]; maxCardInstallments?: number; pickupAddress?: string | null;
   }>; failed?: boolean }>();
@@ -231,14 +234,16 @@ export function CartPage() {
         price: item.price,
       }));
 
-      const signature = JSON.stringify([userId, items, selectedMethod, deliveryType, address, appliedCoupon, dispatch, card?.id, chargeInstallments]);
+      const signature = JSON.stringify([userId, items, selectedMethod, deliveryType, address, appliedCoupon, dispatch, card?.id, chargeInstallments, useCashback]);
       if (checkoutAttempt.current?.signature !== signature) {
         checkoutAttempt.current = { signature, id: crypto.randomUUID() };
       }
       const { checkoutUrl, paymentStatus } = await createOrder(
-        items, selectedMethod, deliveryType, address, checkoutAttempt.current.id, appliedCoupon, dispatch, card ? { savedCardId: card.id, installments: chargeInstallments } : undefined
+        items, selectedMethod, deliveryType, address, checkoutAttempt.current.id, appliedCoupon, dispatch,
+        card ? { savedCardId: card.id, installments: chargeInstallments } : undefined, useCashback,
       );
       if (useAuthStore.getState().userId !== userId) return;
+      refreshCustomerCashback();
       if (paymentStatus === 'failed') {
         checkoutAttempt.current = null;
         setError('O pagamento foi recusado. Selecione outro cartão ou tente Pix.');
@@ -256,6 +261,7 @@ export function CartPage() {
       navigate('/orders');
     } catch (err: any) {
       setError(err.response?.data?.error || 'Erro ao criar pedido');
+      if (useCashback) refreshCustomerCashback();
     } finally {
       submitting.current = false;
       setLoading(false);
@@ -376,7 +382,7 @@ export function CartPage() {
                 <span>{deliveryType === 'pickup' ? 'Sem frete' : allFreightSelected ? currency.format(deliveryFees / 100) : 'A selecionar'}</span>
               </div>
               <div className="summary-row total">
-                <span>Total:</span>
+                <span>{useCashback || couponCode.trim() ? 'Total antes dos descontos' : 'Total'}</span>
                 <span>{currency.format(total + deliveryFees / 100)}</span>
               </div>
 
@@ -420,6 +426,16 @@ export function CartPage() {
                   <input id="checkout-coupon" type="text" value={couponCode} maxLength={30} disabled={loading}
                     onChange={(event) => setCouponCode(event.target.value.toUpperCase())} />
                   {couponCode.trim() && <p>O desconto será validado ao continuar e o valor final aparecerá no Asaas.</p>}</>}
+                  {((cashbackBalance ?? 0) > 0 || useCashback) && (
+                    <>
+                      <label className="checkout-fee-consent">
+                        <input type="checkbox" checked={useCashback} disabled={loading}
+                          onChange={(event) => { setUseCashback(event.target.checked); setError(''); }} />
+                        <span>Usar saldo de cashback{cashbackBalance === undefined ? '' : ' · ' + currency.format(cashbackBalance / 100)}</span>
+                      </label>
+                      {useCashback && <p>O desconto será calculado ao finalizar. Qualquer saldo que sobrar fica disponível para outra compra.</p>}
+                    </>
+                  )}
                   {!grouped && <><label htmlFor="payment-method">Forma de pagamento</label>
                   <select id="payment-method" value={selectedMethod || ''} onChange={(event) => setPaymentMethod(event.target.value)} disabled={loading || !methods.length}>
                     <option value="">Selecione</option>
@@ -592,7 +608,7 @@ export function CartPage() {
                     aria-describedby={!loading && checkoutBlocker ? 'checkout-blocker' : undefined}
                     className="btn-checkout"
                   >
-                    {loading ? 'Processando...' : grouped ? `Pagar ${currency.format(storeTotal + deliveryFees / 100)}` : storeCount > 1 ? 'Pagar esta loja' : '✓ Finalizar Compra'}
+                    {loading ? 'Processando...' : grouped ? useCashback ? 'Finalizar com cashback' : `Pagar ${currency.format(storeTotal + deliveryFees / 100)}` : storeCount > 1 ? 'Pagar esta loja' : '✓ Finalizar Compra'}
                   </button>
                 </>
               ) : (

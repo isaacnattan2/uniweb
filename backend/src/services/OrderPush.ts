@@ -20,6 +20,7 @@ export function driverPushAlias(userId: string) {
 
 const titles = {
   new: 'Novo pedido na sua loja',
+  cashback: 'Você recebeu cashback',
   ready: 'Pedido pronto para coleta',
   cancelled: 'Pedido cancelado',
   collected: 'Pedido coletado',
@@ -91,7 +92,8 @@ async function sendOrderEvent(event: OrderEvent, orderIds: string[], offeredDriv
   if (!(web && event !== 'ready') && !(mobile && ['ready', 'cancelled', 'delivered'].includes(event))) return;
 
   const { rows } = await query(
-    `SELECT o.id, o.business_id, o.user_id, o.delivery_driver_id, o.passenger_ride, b.owner_id, (j.order_id IS NOT NULL) AS managed_delivery
+    `SELECT o.id, o.business_id, o.user_id, o.delivery_driver_id, o.passenger_ride, o.cashback_cents, o.payment_status,
+       o.order_status, o.deleted_at, b.owner_id, (j.order_id IS NOT NULL) AS managed_delivery
      FROM orders o LEFT JOIN businesses b ON b.id = o.business_id
      LEFT JOIN delivery_dispatch j ON j.order_id = o.id
      WHERE o.id = ANY($1::uuid[])`, [orderIds],
@@ -105,6 +107,16 @@ async function sendOrderEvent(event: OrderEvent, orderIds: string[], offeredDriv
 
   await Promise.all(rows.map(async (order) => {
     const orderCode = order.id.slice(0, 8).toUpperCase();
+    if (event === 'cashback') {
+      if (web && !order.passenger_ride && !order.deleted_at && order.payment_status === 'paid' &&
+          order.order_status !== 'cancelled' && Number(order.cashback_cents) > 0) {
+        const url = new URL(`/order/${order.id}`, origin);
+        url.searchParams.set('cashback', 'received');
+        const amount = offerCurrency.format(Number(order.cashback_cents) / 100);
+        await sendPush(webApp, webKey, [order.user_id], event, `Você recebeu ${amount} de cashback pelo pedido #${orderCode}.`, { url: url.href });
+      }
+      return;
+    }
     const body = order.passenger_ride
       ? `Corrida #${orderCode}${event === 'cancelled' ? ' foi cancelada' : ''}.`
       : `Pedido #${orderCode}${event === 'new' ? ' recebido' : ''}.`;

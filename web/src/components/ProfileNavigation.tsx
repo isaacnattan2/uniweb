@@ -71,6 +71,7 @@ export function ProfileNavigation({ children }: { children: ReactNode }) {
       { key: 'pedidos', label: 'Pedidos' },
       { key: 'produtos', label: 'Produtos' },
       { key: 'cupons', label: 'Cupons' },
+      { key: 'cashback', label: 'Cashback' },
       { key: 'pagamentos', label: 'Pagamentos' },
       { key: 'asaas', label: userType === 'admin' ? 'Cadastro Asaas' : 'Saques Asaas' },
     ];

@@ -1,0 +1,75 @@
+.product-purchase-actions {
+  display: flex;
+  align-items: stretch;
+  gap: 0.45rem;
+}
+
+.product-purchase-actions > .btn-primary { flex: 1; min-width: 0; }
+.modal-info .product-purchase-actions { margin-top: 20px; }
+.modal-info .product-purchase-actions > .btn-large { margin-top: 0; }
+
+.favorite-button {
+  flex: 0 0 auto;
+  min-inline-size: 2.5rem;
+  padding-inline: 0.4rem;
+  border: 1px solid var(--commerce-line);
+  border-radius: 10px;
+  background: white;
+  color: var(--commerce-muted);
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+.favorite-button[aria-pressed="true"] { background: #fff0f3; border-color: #ecc1ce; color: #a31746; }
+.favorite-button:hover:not(:disabled) { border-color: #a31746; color: #a31746; }
+.favorite-button:disabled { opacity: 0.55; cursor: default; }
+.favorite-button:focus-visible { outline: 2px solid var(--commerce-blue); outline-offset: 2px; }
+
+.favorites-page {
+  min-block-size: calc(100vh - 7rem);
+  padding-block: clamp(1rem, 3vw, 2rem) 3rem;
+  background: var(--commerce-canvas);
+  color: var(--commerce-ink);
+}
+
+.favorites-page h1 { margin-block-end: 1.15rem; letter-spacing: -0.04em; }
+.favorites-list { display: grid; gap: 0.65rem; list-style: none; }
+
+.favorite-product,
+.favorites-empty {
+  padding: clamp(0.75rem, 2vw, 1.25rem);
+  border: 1px solid var(--commerce-line);
+  border-radius: var(--commerce-radius);
+  background: white;
+}
+
+.favorite-product {
+  display: grid;
+  grid-template-columns: clamp(3.75rem, 10vw, 6rem) minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: clamp(0.6rem, 2vw, 1rem);
+}
+
+.favorite-photo {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #f6f8fb;
+  color: var(--commerce-muted);
+  font-size: 0.75rem;
+}
+
+.favorite-photo img { inline-size: 100%; block-size: 100%; object-fit: contain; }
+.favorite-product-details { overflow-wrap: anywhere; }
+.favorite-product-details h2 { font-size: 1rem; }
+.favorite-product-details h2 a { color: inherit; }
+.favorite-product-details p { color: var(--commerce-muted); font-size: 0.875rem; }
+.favorite-product-details strong { display: block; margin-top: 0.3rem; }
+.favorites-empty a { display: inline-block; margin-top: 0.65rem; color: var(--commerce-blue-dark); font-weight: 650; }
+
+@media (max-width: 440px) {
+  .favorite-product { grid-template-columns: 3.75rem minmax(0, 1fr); }
+  .favorite-product > button { grid-column: 2; justify-self: start; }
+}

@@ -69,23 +69,28 @@ export function readSplitCondition(body: unknown): SplitCondition | null {
     asaasRate, asaasFixed, asaasMinimum, asaasMaximum, fixedOverride, rateOverride };
 }
 
-export function calculateCheckoutSplit(condition: SavedSplitCondition, subtotal: number, discount: number, freight: number, maxDriver: number) {
-  const productsPaid = subtotal - discount;
+export function calculateCheckoutSplit(condition: SavedSplitCondition, subtotal: number, discount: number, freight: number, maxDriver: number, cashback = 0) {
+  const productsPaid = subtotal - discount - cashback;
   const gross = productsPaid + freight;
   if (!Number.isSafeInteger(gross) || gross <= 0) return null;
   const toCents = (amount: number) => Math.round(amount * 100);
   const percentage = (value: number, rate: number) => Math.round(value * rate / 100);
-  const fee = Math.min(condition.asaasMaximum === null ? Infinity : toCents(condition.asaasMaximum),
-    Math.max(toCents(condition.asaasMinimum ?? 0), percentage(gross, condition.asaasRate) + toCents(condition.asaasFixed)));
+  const feeFor = (amount: number) => Math.min(condition.asaasMaximum === null ? Infinity : toCents(condition.asaasMaximum),
+    Math.max(toCents(condition.asaasMinimum ?? 0), percentage(amount, condition.asaasRate) + toCents(condition.asaasFixed)));
+  const fee = feeFor(gross);
   const net = gross - fee;
   if (net <= 0) return null;
   const storeFee = condition.feeOwner === 'store' ? fee : condition.feeOwner === 'proportional' ? Math.round(fee * (productsPaid / gross)) : 0;
-  const storeBase = condition.discountOwner === 'store' ? productsPaid : subtotal;
+  const storeBase = condition.discountOwner === 'store' ? subtotal - discount : subtotal;
   const basis = condition.commissionBase === 'gross' ? storeBase : Math.max(0, storeBase - storeFee);
   const commission = percentage(basis, condition.commissionRate) + toCents(condition.commissionFixed);
   const storeEstimate = storeBase - storeFee - commission;
   const fixedValue = condition.fixedOverride === null ? storeEstimate : toCents(condition.fixedOverride);
-  const rate = condition.rateOverride ?? Math.round(storeEstimate / net * 1000000) / 10000;
+  const originalGross = gross + cashback;
+  const percentageTarget = condition.rateOverride === null ? storeEstimate :
+    percentage(originalGross - feeFor(originalGross), condition.rateOverride);
+  const rate = cashback === 0 && condition.rateOverride !== null ? condition.rateOverride :
+    Math.round(percentageTarget / net * 1000000) / 10000;
   const payable = condition.mode === 'fixed' ? fixedValue : percentage(net, rate);
   if (payable < 0 || payable + maxDriver > net ||
       (condition.mode === 'percentage' && (rate < 0 || rate > 100))) return null;

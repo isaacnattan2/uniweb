@@ -5,6 +5,7 @@ import { cancelCustomerOrder } from '../controllers/CustomerOrderCancellation';
 import { clearDeliveryTracking, getDeliveryRoute, getDeliveryTracking, updateDeliveryTracking } from '../controllers/DeliveryTracking';
 import { asaasWebhook } from '../controllers/AsaasWebhook';
 import { lookupPostalCode } from '../services/DeliveryAddress';
+import { acknowledgeCashback, getCustomerCashback } from '../services/CustomerCashback';
 import OrderController from '../controllers/OrderController';
 import { authMiddleware } from '../middleware/auth';
 import { autocompletePassengerAddress, createPassengerRide, listPassengerRides, quotePassengerRide, reversePassengerAddress } from '../controllers/PassengerRides';
@@ -22,6 +23,8 @@ router.post('/rides/addresses/reverse', authMiddleware, (req, res, next) => reve
 router.post('/delivery-quote', authMiddleware, (req, res, next) => quoteDelivery(req, res).catch(next));
 router.post('/', authMiddleware, (req, res) => OrderController.createOrder(req, res));
 router.get('/my-orders', authMiddleware, OrderController.getMyOrders);
+router.get('/cashback', authMiddleware, (req, res, next) => getCustomerCashback(req, res).catch(next));
+router.post('/cashback/acknowledge', authMiddleware, (req, res, next) => acknowledgeCashback(req, res).catch(next));
 router.get('/postal-code/:cep', authMiddleware, lookupPostalCode);
 router.get('/available-deliveries', authMiddleware, listAvailableDeliveries);
 router.get('/current-delivery-offer', authMiddleware, (req, res, next) => getCurrentDispatchOffer(req, res).catch(next));

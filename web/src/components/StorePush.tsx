@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { useAuthStore } from '../context/store';
 import { getStorePushIdentity } from '../services/api';
+import { refreshCustomerCashback } from './CustomerCashback';
 import '../styles/store-push.css';
 
 type ForegroundListener = (event: {
@@ -131,6 +132,10 @@ export function StorePush() {
         return;
       }
       if (!document.hasFocus()) return;
+      if (userType === 'customer' && /^\/order\/[\da-f-]{36}$/i.test(url.pathname) && url.searchParams.has('cashback')) {
+        refreshCustomerCashback();
+        return;
+      }
       const path = url.pathname + url.search;
       const orderPath = userType === 'business' ? /^\/business\/[\da-f-]{36}\?order=[\da-f-]{36}$/i : /^\/order\/[\da-f-]{36}$/i;
       if (!orderPath.test(path)) return;

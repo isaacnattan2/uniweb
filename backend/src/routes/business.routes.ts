@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { deleteCoupon, listCoupons, saveCoupon } from '../services/StoreCoupons';
+import { listCashbackRules, setCashbackRule } from '../services/StoreCashback';
 import BusinessController from '../controllers/BusinessController';
 import { createStoreAsaasAccount } from '../controllers/StoreAsaasOnboarding';
 import { getStoreWithdrawals } from '../controllers/StoreWithdrawals';
@@ -21,5 +22,8 @@ router.get('/:id/coupons', authMiddleware, requireBusinessAccess, (req, res, nex
 router.post('/:id/coupons', authMiddleware, requireBusinessAccess, (req, res, next) => saveCoupon(req, res).catch(next));
 router.put('/:id/coupons/:couponId', authMiddleware, requireBusinessAccess, (req, res, next) => saveCoupon(req, res).catch(next));
 router.delete('/:id/coupons/:couponId', authMiddleware, requireBusinessAccess, (req, res, next) => deleteCoupon(req, res).catch(next));
+
+router.get('/:id/cashback', authMiddleware, requireBusinessAccess, (req, res, next) => listCashbackRules(req, res).catch(next));
+router.put('/:id/cashback', authMiddleware, requireBusinessAccess, (req, res, next) => setCashbackRule(req, res).catch(next));
 
 export default router;

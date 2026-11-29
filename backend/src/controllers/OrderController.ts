@@ -12,6 +12,8 @@ import { formatDeliveryAddress, normalizeDeliveryAddress } from '../services/Del
 import { lockCart } from '../services/CustomerCart';
 import { getClient, query } from '../config/database';
 import { applyCoupon, Coupon, CouponError, normalizeCouponCode } from '../services/StoreCoupons';
+import { calculateCashback } from '../services/StoreCashback';
+import { distributeCashback, getCashbackBalance, limitCashback } from '../services/CustomerCashback';
 import { storeCanReceivePayout } from '../services/AsaasStoreApproval';
 import { dispatchUuid, dispatchWindowMinutes, findDispatchCandidates } from '../services/DeliveryDispatch';
 import type { DispatchRoute } from '../services/DeliveryDispatch';
@@ -103,6 +105,10 @@ export class OrderController {
         throw new CheckoutError(400, 'Código de cupom inválido.');
       }
       const couponCode = inputCode ? normalizeCouponCode(inputCode) : '';
+      const useCashback = req.body?.useCashback;
+      if (useCashback !== undefined && (typeof useCashback !== 'boolean' || (useCashback && !config))) {
+        throw new CheckoutError(400, 'Informe se deseja usar cashback no checkout.');
+      }
       if (startPayment && !config) {
         throw new CheckoutError(503, 'O pagamento online ainda não está configurado.');
       }
@@ -153,6 +159,7 @@ export class OrderController {
       const requestHash = createHash('sha256').update(JSON.stringify([
         paymentMethod, deliveryType, address, [...itemById.values()].sort((a, b) => a.productId.localeCompare(b.productId)),
         ...(couponCode ? [couponCode] : []),
+        ...(useCashback ? [{ useCashback: true }] : []),
         ...(deliveryType !== 'delivery' ? [] : groupedQuotes == null
           ? [deliverySelections[0].deliveryQuoteId, deliverySelections[0].scheduledAt && new Date(deliverySelections[0].scheduledAt).toISOString()]
           : [deliverySelections.map(({ deliveryQuoteId, scheduledAt }) => [deliveryQuoteId.toLowerCase(), scheduledAt && new Date(scheduledAt).toISOString()])
@@ -188,6 +195,9 @@ export class OrderController {
         );
         if (cardPending.rowCount) throw new CheckoutError(409, 'Há um pagamento com cartão em confirmação. Acompanhe em Meus pedidos.');
       }
+      const availableCashback = useCashback ? await getCashbackBalance(req.userId, client) : 0n;
+      if (useCashback && availableCashback === 0n) throw new CheckoutError(409, 'Seu saldo de cashback está indisponível.');
+      let remainingCashback = availableCashback;
       const savedCard = savedCardId ? await readCardForCheckout(client, req.userId, savedCardId) : null;
       const result = await client.query<CheckoutProduct>(
         `SELECT p.id, p.business_id, p.name, p.price, p.stock, p.category, b.payment_methods, b.max_card_installments, b.owner_id, b.asaas_pix_split_condition, b.asaas_card_split_condition
@@ -298,38 +308,56 @@ export class OrderController {
           if (!coupons.rows.length) throw new CouponError('Cupom inválido ou inativo para esta loja.');
           pricedItems = applyCoupon(group, coupons.rows[0]);
         }
-        const discount = pricedItems.reduce((sum, entry) => sum + entry.discount, 0n);
-        if (couponCode && subtotal === discount) {
+        const couponDiscount = pricedItems.reduce((sum, entry) => sum + entry.discount, 0n);
+        if (couponCode && subtotal === couponDiscount) {
           throw new CouponError('Este cupom zera o pedido. Adicione outros itens ou use outro cupom.');
         }
 
-        payableCents += subtotal - discount + deliveryFee;
-        const orderId = uuidv4();
-        ordersByStore.set(businessId, orderId);
-        const amount = formatCents(subtotal);
-        await client.query(
-          `INSERT INTO orders (id, user_id, business_id, order_number, subtotal, total, payment_method, delivery_type, delivery_address, discount, coupon_code, delivery_fee)
-           VALUES ($1, $2, $3, $4, $5, $9, $6, $7, $8, $10, $11, $12)`,
-          [orderId, req.userId, businessId, orderId, amount, paymentMethod, deliveryType, deliveryType === 'pickup' ? null : address,
-            formatCents(subtotal - discount + deliveryFee), formatCents(discount), couponCode || null, formatCents(deliveryFee)]
-        );
-        const store = result.rows.find((product) => product.business_id === businessId);
+        const store = group[0].product;
         const savedCondition = !config ? null : paymentMethod === 'pix'
-          ? store?.asaas_pix_split_condition : store?.asaas_card_split_condition;
+          ? store.asaas_pix_split_condition : store.asaas_card_split_condition;
+        const merchandise = subtotal - couponDiscount;
+        const maxCashback = merchandise > 1n ? (remainingCashback < merchandise - 1n ? remainingCashback : merchandise - 1n) : 0n;
+        let usedCashback = maxCashback;
+        let snapshot: ReturnType<typeof calculateCheckoutSplit> = null;
         if (savedCondition) {
           if (groups.size > 1 && !groupedCard) {
             throw new CheckoutError(409, 'Para pagar várias lojas com split, selecione um cartão cadastrado.');
           }
           const condition = paymentMethod === 'credit_card' ? resolveCardSplitLimit(savedCondition, savedCard ? installments : maxCardInstallments) : savedCondition;
           if (!condition) throw new CheckoutError(409, 'A condição de repasse do cartão precisa ser atualizada para o limite de parcelas da loja.');
-          if (condition.ownerId !== store?.owner_id || (condition.expiresAt && Date.parse(condition.expiresAt) <= Date.now())) {
+          if (condition.ownerId !== store.owner_id || (condition.expiresAt && Date.parse(condition.expiresAt) <= Date.now())) {
             throw new CheckoutError(409, 'A condição de repasse desta loja precisa ser atualizada.');
           }
-          const snapshot = calculateCheckoutSplit(condition, Number(subtotal), Number(discount), Number(deliveryFee),
-            quote ? Number(deliveryFee) + quote.subsidy_cents : 0);
+          const snapshotFor = (cashback: bigint) => calculateCheckoutSplit(condition, Number(subtotal), Number(couponDiscount), Number(deliveryFee),
+            quote ? Number(deliveryFee) + quote.subsidy_cents : 0, Number(cashback));
+          snapshot = snapshotFor(usedCashback);
+          if (!snapshot && usedCashback > 0n) {
+            usedCashback = limitCashback(maxCashback, (amount) => snapshotFor(amount) !== null);
+            snapshot = snapshotFor(usedCashback);
+          }
           if (!snapshot) throw new CheckoutError(409, 'O valor líquido estimado não cobre os repasses deste pedido.');
+        }
+        remainingCashback -= usedCashback;
+        if (usedCashback > 0n) pricedItems = distributeCashback(pricedItems, usedCashback, merchandise);
+        const discount = couponDiscount + usedCashback;
+        const cashbackRules = await client.query(
+          'SELECT scope, target, rate FROM business_cashback_rules WHERE business_id = $1', [businessId],
+        );
+        const cashback = calculateCashback(pricedItems, cashbackRules.rows);
+        payableCents += subtotal - discount + deliveryFee;
+        const orderId = uuidv4();
+        ordersByStore.set(businessId, orderId);
+        await client.query(
+          `INSERT INTO orders (id, user_id, business_id, order_number, subtotal, total, payment_method, delivery_type, delivery_address, discount, coupon_code, delivery_fee, cashback_cents, cashback_used_cents)
+           VALUES ($1, $2, $3, $4, $5, $9, $6, $7, $8, $10, $11, $12, $13, $14)`,
+          [orderId, req.userId, businessId, orderId, formatCents(subtotal), paymentMethod, deliveryType, deliveryType === 'pickup' ? null : address,
+            formatCents(subtotal - discount + deliveryFee), formatCents(discount), couponCode || null, formatCents(deliveryFee),
+            cashback.toString(), usedCashback.toString()],
+        );
+        if (snapshot) {
           if (snapshot.storeEstimate > 0) {
-            if (groupedCard) sharedSplitCents.set(condition.walletId, (sharedSplitCents.get(condition.walletId) ?? 0) + snapshot.storeEstimate);
+            if (groupedCard) sharedSplitCents.set(snapshot.condition.walletId, (sharedSplitCents.get(snapshot.condition.walletId) ?? 0) + snapshot.storeEstimate);
             else splits.push(snapshot.split);
           }
           await client.query('UPDATE orders SET asaas_split_snapshot = $2::jsonb WHERE id = $1',
@@ -366,7 +394,7 @@ export class OrderController {
             const net = subtotal - lineDiscount;
             const unitCents = net / quantity;
             const remainder = Number(net % quantity);
-            if (unitCents > 0n || !couponCode) {
+            if (unitCents > 0n || (!couponCode && usedCashback === 0n)) {
               checkoutItems.push({ name: product.name, value: Number(formatCents(unitCents)), quantity: item.quantity - remainder });
             }
             if (remainder) {
@@ -383,6 +411,9 @@ export class OrderController {
         orderIds.push(orderId);
       }
 
+      if (useCashback && availableCashback === remainingCashback) {
+        throw new CheckoutError(409, 'Este pedido não tem valor disponível para aplicar cashback. Você pode continuar sem usar o saldo.');
+      }
       if (routeStops) {
         const routeOrder = ordersByStore.get(routeStops[0].businessId);
         await client.query(
@@ -491,7 +522,7 @@ export class OrderController {
 
       const result = await query(
         `SELECT o.id, o.total AS total_amount, o.order_status AS status, o.created_at, o.payment_status,
-                o.delivery_type, o.delivery_status, o.delivery_fee,
+                o.delivery_type, o.delivery_status, o.delivery_fee, o.cashback_cents, o.cashback_used_cents,
                 COALESCE(route.route_order_id, o.id) AS route_order_id, route.order_id IS NOT NULL AS multi_pickup,
                 (COALESCE(lead.delivery_driver_id, o.delivery_driver_id) IS NOT NULL) AS delivery_assigned,
                 j.state AS dispatch_state, j.slot_at, j.promised_at, j.refund_state,
@@ -526,7 +557,7 @@ export class OrderController {
       const result = await query(
         `SELECT o.id, o.total AS total_amount, o.order_status AS status, o.created_at,
                 o.payment_method, o.payment_status, o.delivery_type, o.delivery_address, o.subtotal, o.discount, o.coupon_code,
-                o.delivery_status, o.delivery_fee,
+                o.delivery_status, o.delivery_fee, o.cashback_cents, o.cashback_used_cents,
                 COALESCE(route.route_order_id, o.id) AS route_order_id, route.order_id IS NOT NULL AS multi_pickup,
                 (COALESCE(lead.delivery_driver_id, o.delivery_driver_id) IS NOT NULL) AS delivery_assigned,
                 j.state AS dispatch_state, j.slot_at, j.promised_at, j.refund_state,

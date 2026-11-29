@@ -314,7 +314,26 @@ test('calcula descontos em centavos e aplica apenas aos itens elegiveis', () => 
   assert.throws(() => applyCoupon(items, { ...base, category: 'outros' }), CouponError);
 });
 
-test('checkout com cupom grava subtotal e desconto e envia o mesmo total ao Asaas', async (t) => {
+test('cashback aplica uma regra por item e arredonda no total do pedido', () => {
+  const { calculateCashback } = require('../dist/services/StoreCashback');
+  const items = [
+    { subtotal: 1000n, discount: 250n, product: { id: 'a', category: ' Bebidas ' } },
+    { subtotal: 500n, discount: 0n, product: { id: 'b', category: 'Bebidas' } },
+    { subtotal: 11n, discount: 0n, product: { id: 'c', category: null } },
+    { subtotal: 11n, discount: 0n, product: { id: 'd', category: null } },
+  ];
+  const rules = [
+    { scope: 'store', target: '', rate: 500 },
+    { scope: 'category', target: 'bebidas', rate: 1000 },
+    { scope: 'product', target: 'a', rate: 2000 },
+  ];
+  assert.equal(calculateCashback(items, rules), 201n);
+  assert.equal(calculateCashback(items, []), 0n);
+});
+
+test('checkout com cupom registra cashback e envia ao Asaas o total com desconto', async (t) => {
+  const approval = require('../dist/services/AsaasStoreApproval');
+  t.mock.method(approval, 'storeCanReceivePayout', async () => true);
   const oldKey = process.env.ASAAS_API_KEY;
   const oldToken = process.env.ASAAS_WEBHOOK_TOKEN;
   t.after(() => {
@@ -333,6 +352,10 @@ test('checkout com cupom grava subtotal e desconto e envia o mesmo total ao Asaa
       assert.deepEqual(values, ['store-1', 'TESTE101']);
       return { rows: [{ code: 'TESTE101', discount_type: 'fixed', discount_value: 101, scope: 'store', product_ids: [] }] };
     }
+    if (sql.includes('FROM business_cashback_rules')) {
+      assert.deepEqual(values, ['store-1']);
+      return { rows: [{ scope: 'store', target: '', rate: 500 }, { scope: 'product', target: products[0].id, rate: 1000 }] };
+    }
     return result;
   };
   database.getClient = async () => client;
@@ -341,6 +364,7 @@ test('checkout com cupom grava subtotal e desconto e envia o mesmo total ao Asaa
   );
   const req = request();
   req.body.items = [req.body.items[0]];
+  req.body.deliveryType = 'pickup';
   req.body.checkoutId = '20000000-0000-0000-0000-000000000002';
   req.body.couponCode = 'teste101';
   const res = response();
@@ -349,9 +373,87 @@ test('checkout com cupom grava subtotal e desconto e envia o mesmo total ao Asaa
   assert.equal(res.statusCode, 201);
   const orderValues = client.calls.find(([sql]) => sql.includes('INSERT INTO orders'))[1];
   assert.equal(orderValues[4], '25.00');
-  assert.deepEqual(orderValues.slice(8), ['23.99', '1.01', 'TESTE101']);
+  assert.deepEqual(orderValues.slice(8), ['23.99', '1.01', 'TESTE101', '0.00', '240', '0']);
   const payload = JSON.parse(provider.mock.calls[0].arguments[1].body);
   assert.deepEqual(payload.items.map(({ value, quantity }) => [value, quantity]), [[11.99, 1], [12, 1]]);
+});
+
+test('resgata cashback acumulado com cupom e calcula novo crédito sobre o valor pago', async (t) => {
+  const checkout = require('../dist/services/AsaasCheckout');
+  const approval = require('../dist/services/AsaasStoreApproval');
+  t.mock.method(checkout, 'getAsaasConfig', () => ({}));
+  const provider = t.mock.method(checkout, 'createAsaasCheckout', async () => '10000000-0000-0000-0000-000000000001');
+  t.mock.method(approval, 'storeCanReceivePayout', async () => true);
+  const client = mockClient([products[0]]);
+  const query = client.query.bind(client);
+  client.query = async (sql, values) => {
+    const result = await query(sql, values);
+    if (sql.includes('AS balance FROM orders')) {
+      assert.deepEqual(values, ['customer-1']);
+      return { rows: [{ balance: '500' }] };
+    }
+    if (sql.includes('FROM business_coupons')) {
+      return { rows: [{ discount_type: 'fixed', discount_value: 101, scope: 'store' }] };
+    }
+    if (sql.includes('FROM business_cashback_rules')) {
+      return { rows: [{ scope: 'store', target: '', rate: 1000 }] };
+    }
+    return result;
+  };
+  database.getClient = async () => client;
+  const req = request();
+  Object.assign(req.body, {
+    items: [req.body.items[0]],
+    deliveryType: 'pickup',
+    couponCode: 'TESTE101',
+    useCashback: true,
+    checkoutId: '20000000-0000-0000-0000-000000000002',
+  });
+  const res = response();
+  await controller.createOrder(req, res, true);
+
+  assert.equal(res.statusCode, 201);
+  const balanceIndex = client.calls.findIndex(([sql]) => sql.includes('AS balance FROM orders'));
+  const lockIndex = client.calls.findIndex(([sql]) => sql.includes('hashtextextended($1::text, 1)'));
+  assert.ok(lockIndex >= 0 && balanceIndex > lockIndex);
+  const [, values] = client.calls.find(([sql]) => sql.includes('INSERT INTO orders'));
+  assert.deepEqual(values.slice(8), ['18.99', '6.01', 'TESTE101', '0.00', '190', '500']);
+  const items = provider.mock.calls[0].arguments[3];
+  assert.deepEqual(items.map(({ value, quantity }) => [value, quantity]), [[9.49, 1], [9.5, 1]]);
+});
+
+test('cashback respeita o repasse da loja e limita o resgate ao líquido disponível', () => {
+  const { limitCashback } = require('../dist/services/CustomerCashback');
+  const { calculateCheckoutSplit } = require('../dist/services/AsaasSplit');
+  const condition = {
+    mode: 'fixed', walletId: 'wallet', feeOwner: 'platform', discountOwner: 'store',
+    commissionBase: 'gross', commissionRate: 10, commissionFixed: 0,
+    asaasRate: 0, asaasFixed: 1, asaasMinimum: null, asaasMaximum: null,
+    fixedOverride: null, rateOverride: null,
+  };
+  const split = (amount) => calculateCheckoutSplit(condition, 10000, 1000, 0, 0, Number(amount));
+  const applied = limitCashback(2000n, (amount) => split(amount) !== null);
+  assert.equal(applied, 800n);
+  assert.equal(split(applied).storeEstimate, split(0n).storeEstimate);
+  assert.equal(split(applied + 1n), null);
+  const override = { ...condition, mode: 'percentage', rateOverride: 80 };
+  assert.equal(calculateCheckoutSplit(override, 10000, 1000, 0, 0, 800).storeEstimate,
+    calculateCheckoutSplit(override, 10000, 1000, 0, 0).storeEstimate);
+});
+
+test('confirma cashback apenas para pedidos pagos válidos na liquidação', async () => {
+  const { settleAsaasOrders } = require('../dist/services/AsaasPaymentSettlement');
+  const client = {
+    async query(sql) {
+      return { rows: sql.includes("SET payment_status = 'paid'") ? [
+        { id: 'credit', order_status: 'confirmed', cashback_cents: '500' },
+        { id: 'cancelled', order_status: 'cancelled', cashback_cents: '500' },
+        { id: 'without-credit', order_status: 'confirmed', cashback_cents: '0' },
+      ] : [] };
+    },
+  };
+  const settlement = await settleAsaasOrders(client, 'checkout-id', true);
+  assert.deepEqual(settlement.cashbackOrders, ['credit']);
 });
 
 test('consulta CEP no ViaCEP e normaliza o endereco de entrega sem exigir complemento', async (t) => {

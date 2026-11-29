@@ -10,14 +10,16 @@
 }
 
 .shop-carousel-slide,
-.shop-carousel-slide a,
-.shop-carousel-slide img {
+.shop-carousel-slide > a,
+.shop-carousel-slide > img,
+.shop-carousel-slide > a > img {
   display: block;
   inline-size: 100%;
   block-size: 100%;
 }
 
-.shop-carousel-slide img {
+.shop-carousel-slide > img,
+.shop-carousel-slide > a > img {
   object-fit: cover;
   object-position: center;
 }

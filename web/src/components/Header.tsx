@@ -2,12 +2,16 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore, useCartStore } from '../context/store';
 import { getRideAppDownload } from '../services/api';
+import { useCustomerCashback } from './CustomerCashback';
 import '../styles/header.css';
+
+const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
 export function Header({ compact = false, leading }: { compact?: boolean; leading?: React.ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { token, userType, logout } = useAuthStore();
+  const cashbackBalance = useCustomerCashback();
   const cartItems = useCartStore((state) => state.items);
   const [search, setSearch] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
@@ -45,7 +49,9 @@ export function Header({ compact = false, leading }: { compact?: boolean; leadin
       searchRef.current?.reportValidity();
       return;
     }
-    navigate(`/shop?q=${encodeURIComponent(term)}`);
+    const params = new URLSearchParams(location.pathname === '/shop' ? location.search : '');
+    params.set('q', term);
+    navigate(`/shop?${params}`);
   }
 
   const handleLogout = () => {
@@ -58,7 +64,7 @@ export function Header({ compact = false, leading }: { compact?: boolean; leadin
     : <button className="header-ride-download" type="button" disabled title="APK ainda indisponível">Baixar UniCorrida</button>;
 
   return (
-    <header className="header">
+    <header className={`header${isShopper ? ' shopper-header' : ''}`}>
       <div className="container">
         <div className="header-content">
           {leading}
@@ -80,10 +86,14 @@ export function Header({ compact = false, leading }: { compact?: boolean; leadin
           )}
 
           {!isAuthPage && isShopper && <nav className="nav" aria-label="Navegação principal">
-            <Link to="/cart" className="nav-link">🛒 Carrinho ({cartItems.length})</Link>
+            <Link to="/cart" className="nav-link shopper-cart-link">Carrinho <span>({cartItems.length})</span></Link>
             {token && (
               <>
+                <Link to="/cart" className="nav-link shopper-cashback-link">
+                  Cashback {cashbackBalance === undefined ? '—' : currency.format(cashbackBalance / 100)}
+                </Link>
                 <Link to="/orders" className="nav-link">Pedidos</Link>
+                <Link to="/favorites" className="nav-link">Favoritos</Link>
                 <Link to="/account" className="nav-link">Minha conta</Link>
               </>
             )}

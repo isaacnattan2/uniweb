@@ -1,0 +1,18 @@
+.marketplace-cashback-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+.marketplace-cashback-badge {
+  display: inline-block;
+  padding: 0.2rem 0.5rem;
+  border-radius: 0.75rem;
+  background: #dcfce7;
+  color: #14532d;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+}

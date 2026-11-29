@@ -7,6 +7,7 @@ import axios from 'axios';
 import { CheckoutAddress, emptyDeliveryAddress, isDeliveryAddressComplete } from '../components/CheckoutAddress';
 import type { DeliveryAddress } from '../services/api';
 import { StoreCoupons } from '../components/StoreCoupons';
+import { StoreCashback } from '../components/StoreCashback';
 import { StoreOrders } from '../components/StoreOrders';
 import { StoreWithdrawals } from '../components/StoreWithdrawals';
 import { StorePlatformFee } from '../components/StorePlatformFee';
@@ -23,6 +24,7 @@ const businessSections = [
   { id: 'pedidos', label: 'Pedidos' },
   { id: 'produtos', label: 'Produtos' },
   { id: 'cupons', label: 'Cupons' },
+  { id: 'cashback', label: 'Cashback' },
   { id: 'pagamentos', label: 'Pagamentos' },
   { id: 'asaas', label: 'Saques Asaas' },
 ] as const;
@@ -258,6 +260,7 @@ export function BusinessPage() {
           ? <AdminStoreAsaas key={currentBusiness.id} accountId={currentBusiness.id} />
           : <StoreWithdrawals key={currentBusiness.id} businessId={currentBusiness.id} />)}
         {activeSection === 'cupons' && <StoreCoupons key={currentBusiness.id} businessId={currentBusiness.id} products={products ?? []} />}
+        {activeSection === 'cashback' && <StoreCashback key={currentBusiness.id} businessId={currentBusiness.id} products={products ?? []} />}
 
         {activeSection === 'produtos' && <div className="products-section">
           <div className="business-info-heading">

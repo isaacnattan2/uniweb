@@ -263,24 +263,19 @@
   cursor: not-allowed;
 }
 
-.shop-category-filter {
-  display: block;
-  inline-size: 15rem;
-  max-inline-size: 100%;
-  min-block-size: 2.5rem;
+.shop-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.5rem 1rem;
   margin-block-end: 1rem;
-  margin-inline-start: auto;
-  padding: 0.375rem 0.625rem;
-  border: 1px solid #d1d5db;
-  border-radius: 6px;
-  background: white;
-  color: #1f2937;
-  font: inherit;
-  font-size: 0.875rem;
-  cursor: pointer;
 }
 
-.shop-category-filter:focus-visible {
-  outline: 2px solid #1d4ed8;
-  outline-offset: 2px;
+.shop-cashback-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-block-size: 2.5rem;
+  cursor: pointer;
 }

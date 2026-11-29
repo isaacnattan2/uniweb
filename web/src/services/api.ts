@@ -63,6 +63,7 @@ export interface MarketplaceCategory {
 }
 
 export interface PublicProduct extends RatingSummary {
+  cashback_rate?: number | null;
   id: string;
   business_id: string;
   business_name?: string;
@@ -76,6 +77,8 @@ export interface PublicProduct extends RatingSummary {
 }
 
 export interface PublicBusiness extends RatingSummary {
+  logo_url?: string | null;
+  has_cashback?: boolean;
   address?: string | null;
   payment_methods?: StorePaymentMethod[];
   max_card_installments?: number;
@@ -452,9 +455,25 @@ export async function deleteProduct(productId: string) {
   return response.data;
 }
 
+export type FavoriteProduct = Pick<PublicProduct, 'id' | 'business_id' | 'business_name' | 'name' | 'price' | 'stock'> & {
+  image_url: string | null;
+};
+
+export async function getFavorites(signal: AbortSignal): Promise<FavoriteProduct[]> {
+  return (await api.get('/favorites', { signal })).data;
+}
+
+export async function addFavorite(productId: string): Promise<FavoriteProduct> {
+  return (await api.put('/favorites/' + encodeURIComponent(productId))).data;
+}
+
+export async function removeFavorite(productId: string) {
+  await api.delete('/favorites/' + encodeURIComponent(productId));
+}
+
 // Shop (Public)
-export async function getAllBusinesses(): Promise<PublicBusiness[]> {
-  const response = await api.get('/shop/businesses');
+export async function getAllBusinesses(cashbackOnly?: boolean): Promise<PublicBusiness[]> {
+  const response = await api.get('/shop/businesses', { params: { cashback: cashbackOnly || undefined } });
   return response.data;
 }
 
@@ -468,13 +487,13 @@ export async function getProductsPublic(businessId: string): Promise<PublicProdu
   return response.data;
 }
 
-export async function getRecentProducts(category?: string): Promise<PublicProduct[]> {
-  const response = await api.get('/shop/products/recent', { params: { category } });
+export async function getRecentProducts(category?: string, cashbackOnly?: boolean): Promise<PublicProduct[]> {
+  const response = await api.get('/shop/products/recent', { params: { category, cashback: cashbackOnly || undefined } });
   return response.data;
 }
 
-export async function searchProducts(query: string, category?: string): Promise<PublicProduct[]> {
-  const response = await api.get('/shop/search', { params: { q: query, category } });
+export async function searchProducts(query: string, category?: string, cashbackOnly?: boolean): Promise<PublicProduct[]> {
+  const response = await api.get('/shop/search', { params: { q: query, category, cashback: cashbackOnly || undefined } });
   return response.data;
 }
 
@@ -591,11 +610,25 @@ export async function createOrder(
   couponCode?: string,
   delivery?: CheckoutDeliverySelection | { deliveryQuotes: CheckoutDeliverySelection[] },
   card?: { savedCardId: string; installments: number },
+  useCashback?: boolean,
 ): Promise<{ orderIds: string[]; checkoutUrl: string | null; paymentStatus?: 'paid' | 'pending' | 'failed' }> {
   const response = await api.post('/orders/checkout',
-    { items, paymentMethod, deliveryType, deliveryAddress, checkoutId, couponCode, ...delivery, ...card },
+    { items, paymentMethod, deliveryType, deliveryAddress, checkoutId, couponCode, useCashback, ...delivery, ...card },
     { timeout: 70000 });
   return response.data;
+}
+
+export interface CustomerCashback {
+  balanceCents: string;
+  credits: { id: string; cents: string }[];
+}
+
+export async function getCustomerCashback(signal?: AbortSignal): Promise<CustomerCashback> {
+  return (await api.get('/orders/cashback', { signal })).data;
+}
+
+export async function acknowledgeCashback(orderIds: string[], signal?: AbortSignal) {
+  await api.post('/orders/cashback/acknowledge', { orderIds }, { signal });
 }
 
 export interface DeliveryQuote {
@@ -743,6 +776,20 @@ export async function saveStoreCoupon(businessId: string, input: StoreCouponInpu
 
 export async function deleteStoreCoupon(businessId: string, couponId: string) {
   await api.delete('/businesses/' + businessId + '/coupons/' + couponId);
+}
+
+export interface StoreCashbackRule {
+  scope: 'store' | 'category' | 'product';
+  target: string;
+  rate: number;
+}
+
+export async function getStoreCashback(businessId: string): Promise<StoreCashbackRule[]> {
+  return (await api.get('/businesses/' + businessId + '/cashback')).data;
+}
+
+export async function setStoreCashback(businessId: string, rule: StoreCashbackRule) {
+  await api.put('/businesses/' + businessId + '/cashback', rule);
 }
 
 export interface MarketplaceAd {

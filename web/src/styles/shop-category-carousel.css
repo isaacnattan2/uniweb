@@ -1,0 +1,78 @@
+.shop-page .shop-categories {
+  margin-block: 0 1.15rem;
+  padding: 0.6rem 0.65rem 0.45rem;
+  border: 1px solid var(--commerce-line);
+  border-radius: var(--commerce-radius);
+  background: white;
+}
+
+.shop-categories > p { margin-inline: 0.65rem; color: var(--commerce-muted); }
+
+.shop-category-rail {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(0.15rem, 1vw, 0.5rem);
+}
+
+.shop-category-track {
+  display: flex;
+  gap: clamp(0.2rem, 1vw, 0.65rem);
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+  scroll-snap-type: x proximity;
+  padding: 0.35rem 0.2rem 0.5rem;
+}
+
+.shop-category-tile {
+  display: flex;
+  flex: 0 0 clamp(5.2rem, 9vw, 7.5rem);
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.2rem 0.15rem;
+  background: transparent;
+  color: var(--commerce-ink);
+  font-size: 0.78rem;
+  font-weight: 650;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+  scroll-snap-align: start;
+}
+
+.shop-category-photo {
+  display: block;
+  inline-size: clamp(3.45rem, 6vw, 4.55rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2px solid #d8e4fb;
+  background: #edf4ff url('/marketplace-category-photos.jpg') no-repeat;
+  background-size: 500% 300%;
+}
+
+.shop-category-tile:hover .shop-category-photo,
+.shop-category-tile[aria-pressed="true"] .shop-category-photo {
+  border-color: var(--commerce-blue);
+}
+
+.shop-category-tile[aria-pressed="true"] { color: var(--commerce-blue-dark); }
+
+.shop-category-arrow {
+  display: grid;
+  place-items: center;
+  inline-size: clamp(1.75rem, 4vw, 2.35rem);
+  block-size: clamp(2rem, 4vw, 2.35rem);
+  padding: 0;
+  border: 1px solid var(--commerce-line);
+  border-radius: 9px;
+  background: #f1f5ff;
+  color: var(--commerce-blue-dark);
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.shop-category-arrow:disabled { opacity: 0.35; cursor: default; }
+.shop-category-arrow:hover:not(:disabled) { background: #e0e9ff; }
+:is(.shop-category-arrow, .shop-category-tile):focus-visible { outline: 2px solid var(--commerce-blue); outline-offset: 1px; }

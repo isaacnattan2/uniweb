@@ -2,19 +2,37 @@ import { Request, Response } from 'express';
 import { query } from '../config/database';
 import ProductImageService from '../services/ProductImageService';
 
-async function listMarketplaceProducts(search?: string, category?: string) {
+const productCashback = `CASE WHEN p.stock > 0 AND p.price > 0 THEN (
+  SELECT r.rate FROM business_cashback_rules r
+  WHERE r.business_id = p.business_id AND (
+    r.scope = 'store'
+    OR (r.scope = 'category' AND r.target = LOWER(TRIM(p.category)))
+    OR (r.scope = 'product' AND r.target = p.id::text)
+  )
+  ORDER BY CASE r.scope WHEN 'product' THEN 1 WHEN 'category' THEN 2 ELSE 3 END
+  LIMIT 1
+) END`;
+
+const businessCashback = `EXISTS (
+  SELECT 1 FROM products p
+  WHERE p.business_id = b.id AND p.status = 'active' AND p.deleted_at IS NULL
+    AND (${productCashback}) IS NOT NULL
+)`;
+
+async function listMarketplaceProducts(search?: string, category?: string, cashbackOnly = false) {
   const searchFilter = search ? ' AND (p.name ILIKE $1 OR p.description ILIKE $1)' : '';
   const stockPriority = search ? '' : '(stock > 0) DESC NULLS LAST, ';
   const categoryFilter = category ? ' AND LOWER(TRIM(p.category)) = ' + (search ? '$2' : '$1') : '';
   const products = await query(
     `WITH latest AS (
        SELECT p.id, p.business_id, p.name, p.description, p.price, p.stock, p.category, p.rating, p.rating_count, p.status,
-              b.name AS business_name, p.created_at
+              b.name AS business_name, p.created_at, ${productCashback} AS cashback_rate
        FROM products p
        JOIN businesses b ON b.id = p.business_id
        JOIN users u ON u.id = b.owner_id
        WHERE p.status = 'active' AND b.status = 'active'${searchFilter}${categoryFilter}
          AND p.deleted_at IS NULL AND b.deleted_at IS NULL AND u.status = 'active'
+         ${cashbackOnly ? `AND (${productCashback}) IS NOT NULL` : ''}
        ORDER BY ${stockPriority}p.created_at DESC, p.id DESC
        LIMIT 20
      )
@@ -64,20 +82,25 @@ export class ShopController {
 
   async getRecentProducts(req: Request, res: Response) {
     try {
-      res.json(await listMarketplaceProducts(undefined, readCategory(req)));
+      res.json(await listMarketplaceProducts(undefined, readCategory(req), req.query.cashback === 'true'));
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
   }
 
-  async getAllBusinesses(req: any, res: Response) {
+  async getAllBusinesses(req: Request, res: Response) {
     try {
       const result = await query(
-        `SELECT b.id, b.name, b.description, b.category, COALESCE(c.label, b.category) AS category_label, b.logo_url, b.rating, b.rating_count, b.status
-         FROM businesses b JOIN users u ON u.id = b.owner_id
-         LEFT JOIN marketplace_categories c ON c.kind = 'business' AND c.value = LOWER(TRIM(b.category))
-         WHERE b.status = 'active' AND b.deleted_at IS NULL AND u.status = 'active'
-         ORDER BY b.created_at DESC`
+        `SELECT id, name, description, category, category_label, logo_url, rating, rating_count, status, has_cashback
+         FROM (
+           SELECT b.id, b.name, b.description, b.category, COALESCE(c.label, b.category) AS category_label,
+                  b.logo_url, b.rating, b.rating_count, b.status, b.created_at, ${businessCashback} AS has_cashback
+           FROM businesses b JOIN users u ON u.id = b.owner_id
+           LEFT JOIN marketplace_categories c ON c.kind = 'business' AND c.value = LOWER(TRIM(b.category))
+           WHERE b.status = 'active' AND b.deleted_at IS NULL AND u.status = 'active'
+         ) stores
+         ${req.query.cashback === 'true' ? 'WHERE has_cashback' : ''}
+         ORDER BY has_cashback DESC, created_at DESC`
       );
       res.json(result.rows);
     } catch (error: any) {
@@ -89,7 +112,8 @@ export class ShopController {
     try {
       const { businessId } = req.params;
       const result = await query(
-        `SELECT b.id, b.name, b.description, b.category, COALESCE(c.label, b.category) AS category_label, b.logo_url, b.rating, b.rating_count, b.status, b.address, b.payment_methods, b.max_card_installments
+        `SELECT b.id, b.name, b.description, b.category, COALESCE(c.label, b.category) AS category_label, b.logo_url, b.rating, b.rating_count, b.status, b.address, b.payment_methods, b.max_card_installments,
+                ${businessCashback} AS has_cashback
          FROM businesses b JOIN users u ON u.id = b.owner_id
          LEFT JOIN marketplace_categories c ON c.kind = 'business' AND c.value = LOWER(TRIM(b.category))
          WHERE b.deleted_at IS NULL AND b.id = $1 AND b.status = 'active' AND u.status = 'active'`,
@@ -110,7 +134,8 @@ export class ShopController {
     try {
       const { businessId } = req.params;
       const result = await query(
-        `SELECT p.id, p.business_id, p.name, p.description, p.price, p.stock, p.category, COALESCE(c.label, p.category) AS category_label, p.rating, p.rating_count, p.status
+        `SELECT p.id, p.business_id, p.name, p.description, p.price, p.stock, p.category, COALESCE(c.label, p.category) AS category_label, p.rating, p.rating_count, p.status,
+                ${productCashback} AS cashback_rate
          FROM products p JOIN businesses b ON b.id = p.business_id JOIN users u ON u.id = b.owner_id
          LEFT JOIN marketplace_categories c ON c.kind = 'product' AND c.value = LOWER(TRIM(p.category))
          WHERE p.business_id = $1 AND p.status = 'active' AND p.deleted_at IS NULL
@@ -137,7 +162,7 @@ export class ShopController {
         return res.status(400).json({ error: 'Search query too short' });
       }
 
-      res.json(await listMarketplaceProducts('%' + q.trim() + '%', readCategory(req)));
+      res.json(await listMarketplaceProducts('%' + q.trim() + '%', readCategory(req), req.query.cashback === 'true'));
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

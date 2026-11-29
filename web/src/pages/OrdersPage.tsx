@@ -7,6 +7,7 @@ import { OrderStatus } from '../components/OrderStatus';
 import { LiveDelivery } from '../components/LiveDelivery';
 import { DeliveryAlternatives } from '../components/DeliveryAlternatives';
 import { useFeedback } from '../components/Feedback';
+import { refreshCustomerCashback } from '../components/CustomerCashback';
 import '../styles/orders.css';
 
 const paymentLabels: Record<string, string> = { pix: 'Pix', credit_card: 'Cartão de crédito', debit_card: 'Cartão de débito', wallet: 'Carteira' };
@@ -45,6 +46,7 @@ export function OrdersPage() {
   useEffect(() => {
     let active = true;
     let requesting = false;
+    let paymentStates: string | undefined;
     async function loadOrders(initial = false) {
       if (requesting) return;
       requesting = true;
@@ -55,6 +57,10 @@ export function OrdersPage() {
         }
         const data = orderId ? [await getOrder(orderId)] : await getMyOrders();
         if (active) {
+          const states = JSON.stringify(data.filter((order: any) => Number(order.cashback_cents) || Number(order.cashback_used_cents))
+            .map((order: any) => [order.id, order.payment_status, order.status === 'cancelled']));
+          if (paymentStates !== undefined && paymentStates !== states) refreshCustomerCashback();
+          paymentStates = states;
           setOrders(data);
           setError('');
         }
@@ -91,6 +97,7 @@ export function OrdersPage() {
     setCancellingId(order.id);
     try {
       await cancelMyOrder(order.id);
+      refreshCustomerCashback();
       showToast('Pedido cancelado.');
       setTrackingOrder((current) => current === order.id ? null : current);
       setRevision((current) => current + 1);
@@ -205,14 +212,22 @@ export function OrdersPage() {
                   </button>}
                   {orderId && order.checkoutUrl && <a href={order.checkoutUrl} className="btn-secondary">Continuar pagamento</a>}
                   <div className="order-total">
+                    {Number(order.cashback_cents) > 0 && order.status !== 'cancelled' &&
+                      ['pending', 'paid'].includes(order.payment_status) && (
+                      <p>{order.payment_status === 'paid' ? 'Cashback da compra' : 'Cashback previsto'}{' '}
+                        {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(order.cashback_cents) / 100)}
+                      </p>
+                    )}
                     {order.dispatch_state && (!order.multi_pickup || order.route_order_id === order.id) &&
                       <p>{order.multi_pickup ? 'Frete do carrinho' : 'Frete'}: R$ {Number(order.delivery_fee).toFixed(2)}</p>}
                     {orderId && Number(order.discount) > 0 && (
                       <>
                         <p>Subtotal: R$ {Number(order.subtotal).toFixed(2)}</p>
-                        <p>Desconto{order.coupon_code ? ' (' + order.coupon_code + ')' : ''}: − R$ {Number(order.discount).toFixed(2)}</p>
+                        {Number(order.discount) > Number(order.cashback_used_cents ?? 0) / 100 &&
+                          <p>Desconto{order.coupon_code ? ' (' + order.coupon_code + ')' : ''}: − R$ {(Number(order.discount) - Number(order.cashback_used_cents ?? 0) / 100).toFixed(2)}</p>}
                       </>
                     )}
+                    {Number(order.cashback_used_cents) > 0 && <p>Cashback aplicado − R$ {(Number(order.cashback_used_cents) / 100).toFixed(2)}</p>}
                     <strong>Total: R$ {Number(order.total_amount).toFixed(2)}</strong>
                   </div>
                   {!orderId && <button

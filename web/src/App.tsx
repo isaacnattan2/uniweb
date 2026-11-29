@@ -5,6 +5,8 @@ import { ProfileNavigation } from './components/ProfileNavigation';
 import { SessionGate } from './components/SessionGate';
 import { StorePush } from './components/StorePush';
 import { FeedbackProvider } from './components/Feedback';
+import { CustomerCashbackProvider } from './components/CustomerCashback';
+import { CustomerFavoritesProvider } from './components/CustomerFavorites';
 import { LoginPage } from './pages/LoginPage';
 import { DriverPage, DriverRegisterPage } from './pages/DriverRegisterPage';
 import { RegisterPage } from './pages/RegisterPage';
@@ -20,13 +22,17 @@ import { StorePublicPage } from './pages/StorePublicPage';
 import { CartPage } from './pages/CartPage';
 import { CustomerAccountPage } from './pages/CustomerAccountPage';
 import { OrdersPage } from './pages/OrdersPage';
+import { FavoritesPage } from './pages/FavoritesPage';
 import './styles/global.css';
+import './styles/customer-experience.css';
 
 function App() {
   return (
     <SessionGate>
     <Router>
       <FeedbackProvider>
+      <CustomerCashbackProvider>
+      <CustomerFavoritesProvider>
       <ProfileNavigation>
       <StorePush />
       <Routes>
@@ -39,6 +45,7 @@ function App() {
         <Route path="/shop" element={<ShopPage />} />
         <Route path="/store/:businessId" element={<StorePublicPage />} />
         <Route path="/cart" element={<CartPage />} />
+        <Route path="/favorites" element={<ProtectedRoute roles={['customer']}><FavoritesPage /></ProtectedRoute>} />
         <Route path="/account" element={<ProtectedRoute roles={['customer']}><CustomerAccountPage /></ProtectedRoute>} />
         <Route
           path="/orders"
@@ -115,6 +122,8 @@ function App() {
         />
       </Routes>
       </ProfileNavigation>
+      </CustomerFavoritesProvider>
+      </CustomerCashbackProvider>
       </FeedbackProvider>
     </Router>
     </SessionGate>

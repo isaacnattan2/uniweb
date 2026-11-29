@@ -19,6 +19,7 @@
 - Em cards lado a lado, alinhe os campos correspondentes e as ações na base de cada fileira. Reserve espaço para textos maiores ou campos ausentes. Reutilize `card-grid`, `card-layout`, `card-row-*` e `card-footer` quando apropriado.
 - Para listas de tamanho variável dentro de cards comparáveis, use painéis de altura uniforme, limites visuais claros e rolagem interna acessível por teclado. Posicione os botões fora da rolagem, na mesma altura, inclusive com listas vazias ou itens expandidos.
 - Posicione cada caixa de seleção ao lado do rótulo correspondente. Use toasts ou avisos na interface para feedback e diálogos da própria interface para confirmações.
+- Mantenha os rótulos dos campos e controles em uma linha sempre que possível. Quando faltar espaço, ajuste primeiro o leiaute ou reduza moderadamente o tamanho da fonte, preservando a legibilidade. Permita a quebra em duas linhas quando essas opções não forem suficientes, inclusive com zoom ou texto ampliado.
 
 # Notificações web
 

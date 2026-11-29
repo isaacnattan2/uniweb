@@ -6,6 +6,7 @@ import { wakeWork } from './WorkEvents';
 export async function settleAsaasOrders(client: PoolClient, id: string, paid: boolean, userId?: string) {
   let changedIds: string[] = [];
   let newOrders: string[] = [];
+  let cashbackOrders: string[] = [];
   let cancelledDispatch = false;
   if (paid) {
     const { rows } = await client.query(
@@ -14,8 +15,10 @@ export async function settleAsaasOrders(client: PoolClient, id: string, paid: bo
        WHERE asaas_checkout_id = $1 AND order_status IN ('pending', 'cancelled') AND
          (payment_status = 'pending' OR (payment_status = 'failed' AND order_status = 'cancelled'
            AND EXISTS (SELECT 1 FROM delivery_dispatch j WHERE j.order_id = orders.id)))
-       RETURNING id, order_status, delivery_type, delivery_status`, [id]
+       RETURNING id, order_status, delivery_type, delivery_status, cashback_cents`, [id]
     );
+    cashbackOrders = rows.filter((order) => order.order_status === 'confirmed' && BigInt(order.cashback_cents ?? 0) > 0n)
+      .map((order) => order.id);
     changedIds = rows.filter((order) => order.order_status === 'confirmed' &&
       order.delivery_type === 'delivery' && order.delivery_status === 'pending').map((order) => order.id);
     const dispatch = await client.query(
@@ -75,7 +78,7 @@ export async function settleAsaasOrders(client: PoolClient, id: string, paid: bo
        AND payment_status = 'pending' AND order_status = 'cancelled'`, [id]
     );
   }
-  return { changedIds, newOrders, paid, cancelledDispatch };
+  return { changedIds, newOrders, cashbackOrders, paid, cancelledDispatch };
 }
 
 export function notifyAsaasSettlement(settlement?: Awaited<ReturnType<typeof settleAsaasOrders>>) {
@@ -83,5 +86,6 @@ export function notifyAsaasSettlement(settlement?: Awaited<ReturnType<typeof set
   if (settlement.newOrders.length) wakeWork('dispatch');
   if (settlement.cancelledDispatch) wakeWork('refunds');
   notifyOrderEvent('new', settlement.newOrders);
+  notifyOrderEvent('cashback', settlement.cashbackOrders);
   notifyOrderEvent(settlement.paid ? 'ready' : 'cancelled', settlement.changedIds);
 }
