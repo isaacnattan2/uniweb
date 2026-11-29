@@ -6,12 +6,20 @@
   --commerce-canvas: #f3f5f9;
   --commerce-line: #dce3ed;
   --commerce-radius: 18px;
+  --commerce-font: "Inter", "Segoe UI", system-ui, sans-serif;
+  --commerce-hero-title-size: clamp(2.5rem, 5vw, 4.75rem);
+  --commerce-hero-copy-size: clamp(0.95rem, 1.5vw, 1.15rem);
+  --commerce-section-title-size: clamp(1.35rem, 3vw, 2rem);
+  --commerce-card-title-size: 1rem;
+  --commerce-card-body-size: 0.9em;
+  --commerce-card-meta-size: 0.85em;
+  --commerce-card-price-size: 1.5em;
 }
 
 .shopper-header,
 :is(.shop-page, .store-public-page, .cart-page, .orders-page, .customer-account) {
   color: var(--commerce-ink);
-  font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--commerce-font);
 }
 
 .shopper-header {
@@ -144,7 +152,7 @@
 .shop-hero h2 {
   max-width: 12ch;
   margin: 0;
-  font-size: clamp(2.5rem, 5vw, 4.75rem);
+  font-size: var(--commerce-hero-title-size);
   line-height: 0.99;
   letter-spacing: -0.065em;
   text-wrap: balance;
@@ -154,7 +162,7 @@
   max-width: 31ch;
   margin: 1rem 0 0;
   color: #d3dff4;
-  font-size: clamp(0.95rem, 1.5vw, 1.15rem);
+  font-size: var(--commerce-hero-copy-size);
   line-height: 1.5;
 }
 
@@ -174,7 +182,7 @@
   line-height: 1.15;
 }
 
-.shop-page section > h2 { margin: 0 0 1rem; font-size: clamp(1.35rem, 3vw, 2rem); }
+.shop-page section > h2 { margin: 0 0 1rem; font-size: var(--commerce-section-title-size); }
 .shop-page .shop-feedback { color: var(--commerce-muted); }
 .shop-page .search-results { margin-bottom: clamp(2rem, 5vw, 4rem); }
 
@@ -243,7 +251,7 @@
   min-height: auto;
   margin: 0;
   color: var(--commerce-ink);
-  font-size: 1rem;
+  font-size: var(--commerce-card-title-size);
   font-weight: 700;
   line-height: 1.3;
   overflow-wrap: anywhere;

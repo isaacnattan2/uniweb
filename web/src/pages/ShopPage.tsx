@@ -123,6 +123,10 @@ export function ShopPage() {
     <div className="shop-page">
       <div className="container">
         <h1 className="marketplace-screen-reader">Marketplace</h1>
+        {!query && <div className="shop-segment-link">
+          <Link to="/shop/comida" className="shop-secondary-link">Restaurantes e lanchonetes →</Link>
+          <Link to="/shop/vestuario" className="shop-secondary-link">Vestuário →</Link>
+        </div>}
         {!query && <ShopCarousel ads={ads} platformSlides={platformSlides} />}
         <ShopCategoryCarousel categories={categories} selected={category} failed={categoryError} onSelect={(value) => {
           setParams((current) => {

@@ -19,7 +19,23 @@ const businessCashback = `EXISTS (
     AND (${productCashback}) IS NOT NULL
 )`;
 
-async function listMarketplaceProducts(search?: string, category?: string, cashbackOnly = false) {
+const foodStore = `translate(lower(trim(b.category)), 'áàâãéêíóôõúüç', 'aaaaeeiooouuc') ~
+  '^(alimentacao|alimentos( e bebidas)?|comida( .+)?|bebidas?|restaurantes?|lanchonetes?|hamburguerias?|pizzarias?|padarias?|confeitarias?|docerias?|cafeterias?|cafes?|sorveterias?|acaiterias?|pastelarias?|marmitarias?|churrascarias?|bistros?|salgados)$'`;
+const foodProduct = `translate(lower(trim(p.category)), 'áàâãéêíóôõúüç', 'aaaaeeiooouuc') ~
+  '^(alimentacao|alimentos( e bebidas)?|comida( .+)?|bebidas?|pratos?( .+)?|lanches?|hamburguer(es)?|pizzas?|massas?|marmitas?|grelhados?|carnes?|peixes?|saladas?|sopas?|sanduiches?|petiscos?|salgados?|porcoes|acompanhamentos?|sobremesas?|doces?|bolos?|paes|pao|cafes?|sorvetes?|acai|sucos?)$'`;
+
+const apparelStore = `translate(lower(trim(b.category)), 'áàâãéêíóôõúüç', 'aaaaeeiooouuc') ~
+  '^(roupas?|vestuario|moda( .+)?|boutiques?|confeccoes?|calcados?|lingerie|acessorios de moda)$'`;
+const apparelProduct = `translate(lower(trim(p.category)), 'áàâãéêíóôõúüç', 'aaaaeeiooouuc') ~
+  '^(roupas?( .+)?|vestuario|moda( .+)?|calcados?|lingerie|acessorios de moda|camisetas?|camisas?|blusas?|calcas?|vestidos?|saias?|bermudas?|shorts?|casacos?|jaquetas?|moletons?|tenis|sapatos?|sandalias?|bolsas?|cintos?|bones?|meias?)$'`;
+
+function readSegment(req: Request) {
+  if (req.query.segment === 'food') return { store: foodStore, product: foodProduct };
+  if (req.query.segment === 'apparel') return { store: apparelStore, product: apparelProduct };
+  return undefined;
+}
+
+async function listMarketplaceProducts(search?: string, category?: string, cashbackOnly = false, segment?: ReturnType<typeof readSegment>) {
   const searchFilter = search ? ' AND (p.name ILIKE $1 OR p.description ILIKE $1)' : '';
   const stockPriority = search ? '' : '(stock > 0) DESC NULLS LAST, ';
   const categoryFilter = category ? ' AND LOWER(TRIM(p.category)) = ' + (search ? '$2' : '$1') : '';
@@ -32,6 +48,7 @@ async function listMarketplaceProducts(search?: string, category?: string, cashb
        JOIN users u ON u.id = b.owner_id
        WHERE p.status = 'active' AND b.status = 'active'${searchFilter}${categoryFilter}
          AND p.deleted_at IS NULL AND b.deleted_at IS NULL AND u.status = 'active'
+         ${segment ? `AND (${segment.store}) AND (${segment.product})` : ''}
          ${cashbackOnly ? `AND (${productCashback}) IS NOT NULL` : ''}
        ORDER BY ${stockPriority}p.created_at DESC, p.id DESC
        LIMIT 20
@@ -82,7 +99,7 @@ export class ShopController {
 
   async getRecentProducts(req: Request, res: Response) {
     try {
-      res.json(await listMarketplaceProducts(undefined, readCategory(req), req.query.cashback === 'true'));
+      res.json(await listMarketplaceProducts(undefined, readCategory(req), req.query.cashback === 'true', readSegment(req)));
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
@@ -90,6 +107,7 @@ export class ShopController {
 
   async getAllBusinesses(req: Request, res: Response) {
     try {
+      const segment = readSegment(req);
       const result = await query(
         `SELECT id, name, description, category, category_label, logo_url, rating, rating_count, status, has_cashback
          FROM (
@@ -98,6 +116,7 @@ export class ShopController {
            FROM businesses b JOIN users u ON u.id = b.owner_id
            LEFT JOIN marketplace_categories c ON c.kind = 'business' AND c.value = LOWER(TRIM(b.category))
            WHERE b.status = 'active' AND b.deleted_at IS NULL AND u.status = 'active'
+             ${segment ? `AND (${segment.store})` : ''}
          ) stores
          ${req.query.cashback === 'true' ? 'WHERE has_cashback' : ''}
          ORDER BY has_cashback DESC, created_at DESC`
@@ -162,7 +181,7 @@ export class ShopController {
         return res.status(400).json({ error: 'Search query too short' });
       }
 
-      res.json(await listMarketplaceProducts('%' + q.trim() + '%', readCategory(req), req.query.cashback === 'true'));
+      res.json(await listMarketplaceProducts('%' + q.trim() + '%', readCategory(req), req.query.cashback === 'true', readSegment(req)));
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

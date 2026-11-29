@@ -1,5 +1,6 @@
 import axios, { AxiosInstance } from 'axios';
 import type { Business, CartItem, StorePaymentMethod, UserType } from '../context/store';
+import type { ShopSegment } from '../utils/shopSegments';
 
 export interface Seller {
   id: string;
@@ -504,8 +505,8 @@ export async function removeFavorite(productId: string) {
 }
 
 // Shop (Public)
-export async function getAllBusinesses(cashbackOnly?: boolean): Promise<PublicBusiness[]> {
-  const response = await api.get('/shop/businesses', { params: { cashback: cashbackOnly || undefined } });
+export async function getAllBusinesses(cashbackOnly?: boolean, segment?: ShopSegment): Promise<PublicBusiness[]> {
+  const response = await api.get('/shop/businesses', { params: { cashback: cashbackOnly || undefined, segment } });
   return response.data;
 }
 
@@ -519,13 +520,13 @@ export async function getProductsPublic(businessId: string): Promise<PublicProdu
   return response.data;
 }
 
-export async function getRecentProducts(category?: string, cashbackOnly?: boolean): Promise<PublicProduct[]> {
-  const response = await api.get('/shop/products/recent', { params: { category, cashback: cashbackOnly || undefined } });
+export async function getRecentProducts(category?: string, cashbackOnly?: boolean, segment?: ShopSegment): Promise<PublicProduct[]> {
+  const response = await api.get('/shop/products/recent', { params: { category, cashback: cashbackOnly || undefined, segment } });
   return response.data;
 }
 
-export async function searchProducts(query: string, category?: string, cashbackOnly?: boolean): Promise<PublicProduct[]> {
-  const response = await api.get('/shop/search', { params: { q: query, category, cashback: cashbackOnly || undefined } });
+export async function searchProducts(query: string, category?: string, cashbackOnly?: boolean, segment?: ShopSegment): Promise<PublicProduct[]> {
+  const response = await api.get('/shop/search', { params: { q: query, category, cashback: cashbackOnly || undefined, segment } });
   return response.data;
 }
 

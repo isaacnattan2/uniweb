@@ -1,5 +1,6 @@
 import { StoreSplitConditions } from '../components/StoreSplitConditions';
 import { AdminStoreAsaas } from '../components/AdminStoreAsaas';
+import { AdminStoreIFood } from '../components/AdminStoreIFood';
 import { CategoryOptions } from '../components/CategoryOptions';
 import { useFeedback } from '../components/Feedback';
 import React, { useEffect, useState } from 'react';
@@ -27,6 +28,7 @@ const businessSections = [
   { id: 'cashback', label: 'Cashback' },
   { id: 'pagamentos', label: 'Pagamentos' },
   { id: 'asaas', label: 'Saques Asaas' },
+  { id: 'integracoes', label: 'Integrações', adminOnly: true },
 ] as const;
 
 function parseStoreAddress(value: string): DeliveryAddress | null {
@@ -42,9 +44,10 @@ export function BusinessPage() {
   const navigate = useNavigate();
   const [search] = useSearchParams();
   const sectionId = search.get('aba');
-  const activeSection = search.get('order') ? 'pedidos'
-    : businessSections.find(({ id }) => id === sectionId)?.id ?? 'dados';
   const userType = useAuthStore((state) => state.userType);
+  const availableSections = businessSections.filter((section) => !('adminOnly' in section) || userType === 'admin');
+  const activeSection = search.get('order') ? 'pedidos'
+    : availableSections.find(({ id }) => id === sectionId)?.id ?? 'dados';
   const dashboardPath = userType === 'admin' ? '/admin' : '/dashboard';
   const currentBusiness = useBusinessStore((state) => state.currentBusiness);
   const setCurrentBusiness = useBusinessStore((state) => state.setCurrentBusiness);
@@ -175,7 +178,7 @@ export function BusinessPage() {
 
         {userType === 'admin' && (
           <nav className="admin-menu" aria-label="Gerenciamento da loja">
-            {businessSections.map(({ id, label }) => (
+            {availableSections.map(({ id, label }) => (
               <Link key={id} to={'?aba=' + id} aria-current={activeSection === id ? 'page' : undefined}>
                 {id === 'asaas' ? 'Cadastro Asaas' : label}
               </Link>
@@ -236,6 +239,12 @@ export function BusinessPage() {
         </div>}
 
         {activeSection === 'pedidos' && <StoreOrders key={currentBusiness.id} businessId={currentBusiness.id} />}
+        {activeSection === 'integracoes' && (
+          <div className="store-integrations">
+            <h2>Integrações</h2>
+            <AdminStoreIFood key={currentBusiness.id} businessId={currentBusiness.id} />
+          </div>
+        )}
         {activeSection === 'pagamentos' && (
           <>
             <StorePlatformFee key={currentBusiness.id} businessId={currentBusiness.id} admin={userType === 'admin'}

@@ -200,16 +200,27 @@
   white-space: pre-wrap;
 }
 
-.admin-rate-checkbox {
+.admin-rate-checkbox,
+.admin-ifood-checkbox {
   display: flex;
   align-items: center;
   gap: 0.5rem;
 }
 
-.admin-rate-checkbox input[type="checkbox"] {
+.admin-rate-checkbox input[type="checkbox"],
+.admin-ifood-checkbox input[type="checkbox"] {
   flex: 0 0 auto;
   width: auto;
   margin: 0;
+}
+
+.admin-ifood-checkbox input[type="checkbox"] {
+  padding: 0;
+}
+
+.admin-ifood-checkbox span {
+  flex: 1;
+  min-width: 0;
 }
 
 .admin-category-list {

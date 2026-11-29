@@ -18,6 +18,9 @@ import { NewBusinessPage } from './pages/NewBusinessPage';
 import { NewProductPage } from './pages/NewProductPage';
 import { EditProductPage } from './pages/EditProductPage';
 import { ShopPage } from './pages/ShopPage';
+import { SegmentShopPage } from './pages/SegmentShopPage';
+import { shopSegments } from './utils/shopSegments';
+import type { ShopSegment } from './utils/shopSegments';
 import { StorePublicPage } from './pages/StorePublicPage';
 import { CartPage } from './pages/CartPage';
 import { CustomerAccountPage } from './pages/CustomerAccountPage';
@@ -43,6 +46,9 @@ function App() {
         <Route path="/register/driver" element={<DriverRegisterPage />} />
         <Route path="/driver" element={<ProtectedRoute roles={['driver']}><DriverPage /></ProtectedRoute>} />
         <Route path="/shop" element={<ShopPage />} />
+        {(Object.keys(shopSegments) as ShopSegment[]).map((segment) => (
+          <Route key={segment} path={shopSegments[segment].path} element={<SegmentShopPage key={segment} segment={segment} />} />
+        ))}
         <Route path="/store/:businessId" element={<StorePublicPage />} />
         <Route path="/cart" element={<CartPage />} />
         <Route path="/favorites" element={<ProtectedRoute roles={['customer']}><FavoritesPage /></ProtectedRoute>} />

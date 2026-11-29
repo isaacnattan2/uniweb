@@ -1,5 +1,6 @@
 import { PasswordFields } from '../components/PasswordFields';
 import { validatePasswordConfirmation } from '../utils/passwordPolicy';
+import { isSegmentShopDestination } from '../utils/shopSegments';
 import { AuthBrand } from '../components/AuthBrand';
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -38,7 +39,8 @@ export function RegisterPage() {
     try {
       const { user, token } = await registerUser(formData.email, formData.password, formData.fullName, 'customer', addAddress ? address : undefined, formData.phone);
       login(token, user.id, user.user_type);
-      navigate(location.state?.from === '/cart' ? '/cart' : '/shop', { replace: true });
+      const from = location.state?.from;
+      navigate(from === '/cart' || isSegmentShopDestination(from) ? from : '/shop', { replace: true });
     } catch (err: any) {
       setError(err.response?.data?.error || 'Não foi possível criar sua conta.');
     } finally {

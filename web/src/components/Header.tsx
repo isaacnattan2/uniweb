@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore, useCartStore } from '../context/store';
 import { getRideAppDownload } from '../services/api';
 import { useCustomerCashback } from './CustomerCashback';
+import { isSegmentShopDestination } from '../utils/shopSegments';
 import '../styles/header.css';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -14,6 +15,9 @@ export function Header({ compact = false, leading }: { compact?: boolean; leadin
   const cashbackBalance = useCustomerCashback();
   const cartItems = useCartStore((state) => state.items);
   const [search, setSearch] = useState('');
+  const onSegmentShop = isSegmentShopDestination(location.pathname);
+  const shopPath = onSegmentShop ? location.pathname : '/shop';
+  const authState = onSegmentShop ? { from: location.pathname + location.search + location.hash } : undefined;
   const searchRef = useRef<HTMLInputElement>(null);
   const isAuthPage = location.pathname === '/login' || location.pathname === '/register' || location.pathname === '/register/driver';
   const isShopper = !token || userType === 'customer';
@@ -25,10 +29,10 @@ export function Header({ compact = false, leading }: { compact?: boolean; leadin
     userType === 'driver' ? 'Entregador' : null;
 
   useEffect(() => {
-    if (location.pathname === '/shop') {
+    if (location.pathname === shopPath) {
       setSearch(new URLSearchParams(location.search).get('q') || '');
     }
-  }, [location.pathname, location.search]);
+  }, [location.pathname, location.search, shopPath]);
 
   useEffect(() => {
     if (!showRideDownload) return;
@@ -49,9 +53,9 @@ export function Header({ compact = false, leading }: { compact?: boolean; leadin
       searchRef.current?.reportValidity();
       return;
     }
-    const params = new URLSearchParams(location.pathname === '/shop' ? location.search : '');
+    const params = new URLSearchParams(location.pathname === shopPath ? location.search : '');
     params.set('q', term);
-    navigate(`/shop?${params}`);
+    navigate(`${shopPath}?${params}`);
   }
 
   const handleLogout = () => {
@@ -70,7 +74,7 @@ export function Header({ compact = false, leading }: { compact?: boolean; leadin
           {leading}
           <div className="header-brand">
             {!compact && (
-              <Link to="/shop" className="logo">
+              <Link to={shopPath} className="logo">
                 <img src="/unientregador-icon.png" width="32" height="32" alt="" />
                 <span>UniWeb</span>
               </Link>
@@ -110,11 +114,11 @@ export function Header({ compact = false, leading }: { compact?: boolean; leadin
               </>
             ) : (
               <>
-                <Link to="/login" className="btn-login">
+                <Link to="/login" state={authState} className="btn-login">
                   Login
                 </Link>
                 <div className="header-registration-actions">
-                  <Link to="/register" className="btn-register">
+                  <Link to="/register" state={authState} className="btn-register">
                     Registrar
                   </Link>
                   {rideDownload}
