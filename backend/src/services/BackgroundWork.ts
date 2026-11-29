@@ -2,11 +2,13 @@ import { nextDirectCardCheck, reconcileDirectCardPayments } from './AsaasCardPay
 import { nextDispatchCheck, tickDispatch } from './DeliveryDispatch';
 import { nextRefundCheck, reconcileDeliveryRefunds } from './DeliveryRefunds';
 import { onWork } from './WorkEvents';
+import { nextIFoodPoll, pollIFoodOrders } from './IFoodOrders';
 
 export function startBackgroundWork() {
   schedule('dispatch', tickDispatch, nextDispatchCheck);
   schedule('refunds', reconcileDeliveryRefunds, nextRefundCheck);
   schedule('cards', reconcileDirectCardPayments, nextDirectCardCheck);
+  schedule('ifood', pollIFoodOrders, nextIFoodPoll);
 }
 
 function schedule(work: Parameters<typeof onWork>[0], run: (triggeredByEvent: boolean) => Promise<void>,

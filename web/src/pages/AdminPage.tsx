@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useFeedback } from '../components/Feedback';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { AdminBusiness, Seller, getAdminBusinesses, getSellers, setAdminBlock, transferBusiness, updateSeller } from '../services/api';
+import { AdminStoreIFood } from '../components/AdminStoreIFood';
 import { AdminAds } from '../components/AdminAds';
 import { AdminAppTheme } from '../components/AdminAppTheme';
 import { AdminCategories } from '../components/AdminCategories';
@@ -165,6 +166,7 @@ function AdminManagementSection({ section }: { section: 'lojistas' | 'anuncios' 
               <button className="btn-secondary" disabled={saving || owners[business.id] === business.owner_id || !owners[business.id]} onClick={() => handleTransfer(business.id)}>Transferir</button>
             </div>
           </div>
+          <AdminStoreIFood businessId={business.id} />
         </div>
       </details>
     );

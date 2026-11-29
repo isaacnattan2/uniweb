@@ -81,6 +81,23 @@ export function notifyOrderEvent(event: OrderEvent, orderIds: string[], offeredD
   }
 }
 
+export function notifyIFoodOrder(businessId: string, orderId: string) {
+  const appId = process.env.ONESIGNAL_WEB_APP_ID;
+  const key = process.env.ONESIGNAL_WEB_API_KEY;
+  const origin = process.env.ONESIGNAL_WEB_ORIGIN;
+  if (!appId || !key || !origin || !process.env.ONESIGNAL_WEB_IDENTITY_PRIVATE_KEY) return;
+  void (async () => {
+    const { rows: [store] } = await query(
+      `SELECT b.owner_id FROM businesses b JOIN users u ON u.id = b.owner_id
+       WHERE b.id = $1 AND b.deleted_at IS NULL AND b.status = 'active' AND u.status = 'active'`, [businessId],
+    );
+    if (!store) return;
+    const url = new URL(`/business/${businessId}`, origin);
+    url.searchParams.set('order', orderId);
+    await sendPush(appId, key, [store.owner_id], 'new', 'Novo pedido do iFood recebido.', { url: url.href }, orderId);
+  })().catch(() => console.warn('Falha ao notificar a loja sobre pedido do iFood.'));
+}
+
 async function sendOrderEvent(event: OrderEvent, orderIds: string[], offeredDriverId?: string | null) {
   const webApp = process.env.ONESIGNAL_WEB_APP_ID;
   const webKey = process.env.ONESIGNAL_WEB_API_KEY;

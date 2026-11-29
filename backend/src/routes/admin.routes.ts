@@ -1,4 +1,5 @@
 import { validateNewPassword } from '../services/PasswordPolicy';
+import { readIFoodIntegration, saveIFoodIntegration } from '../controllers/AdminIFood';
 import { downloadDriverLicensePhoto } from '../controllers/DriverLicensePhoto';
 import { getAdminAsaasBalance } from '../controllers/AdminAsaasBalance';
 import { applyCardSplit, applyPixSplit, removeSplitCondition, readSplitPayments, sendDriverSplitPayment } from '../controllers/AdminAsaasSplit';
@@ -16,6 +17,8 @@ import { notifyAdminDriverPresence } from '../services/OrderPush';
 
 const router = Router();
 router.use(authMiddleware, requireAdmin);
+router.get('/businesses/:id/ifood', (req, res, next) => readIFoodIntegration(req, res).catch(next));
+router.put('/businesses/:id/ifood', (req, res, next) => saveIFoodIntegration(req, res).catch(next));
 router.put('/businesses/:id/pix-split', (req, res, next) => applyPixSplit(req, res).catch(next));
 router.put('/businesses/:id/card-split', (req, res, next) => applyCardSplit(req, res).catch(next));
 router.delete('/businesses/:id/split-conditions/:method/:version', (req, res, next) => removeSplitCondition(req, res).catch(next));

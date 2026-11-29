@@ -131,6 +131,38 @@ export interface StoreOrder {
   delivery_assigned: boolean;
   dispatch_state?: string | null;
   slot_at?: string | null;
+  ifood?: {
+    orderType?: string;
+    isTest?: boolean;
+    extraInfo?: string;
+    customerName?: string;
+    total?: number;
+    address?: string;
+    deliveryNotes?: string;
+    deliveredBy?: string;
+    pickupCode?: string;
+    scheduledFor?: string;
+    items: { name: string; quantity: number; observations?: string; options: { name: string; quantity: number }[] }[];
+    payments: { method: string; prepaid: boolean; value: number; changeFor?: number; cardBrand?: string }[];
+  } | null;
+}
+
+export interface IFoodIntegration {
+  merchant_id: string | null;
+  client_id: string | null;
+  enabled: boolean;
+  last_success_at: string | null;
+  last_error: string | null;
+  serverReady: boolean;
+}
+
+export async function getIFoodIntegration(businessId: string, signal?: AbortSignal) {
+  return (await api.get<IFoodIntegration>(`/admin/businesses/${businessId}/ifood`, { signal })).data;
+}
+
+export async function saveIFoodIntegration(businessId: string,
+  config: { merchantId: string; clientId: string; clientSecret: string; enabled: boolean }) {
+  return (await api.put<IFoodIntegration>(`/admin/businesses/${businessId}/ifood`, config)).data;
 }
 
 export type StoreOrderAction = 'requeue' | 'cancel';

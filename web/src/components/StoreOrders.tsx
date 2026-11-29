@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router-dom';
 import { formatOrderCode, getStoreOrders, updateStoreOrder } from '../services/api';
 import type { StoreOrder, StoreOrderAction } from '../services/api';
 import { OrderStatus } from './OrderStatus';
+import { StoreIFoodOrder } from './StoreIFoodOrder';
 import '../styles/orders.css';
 
 const amount = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -89,6 +90,7 @@ export function StoreOrders({ businessId }: { businessId: string }) {
       {!loadError && page.items.length > 0 && (!orderId || page.items[0].id === orderId) && (
         <ul className="store-order-list list-panel list-panel-inset">
           {page.items.map((order) => {
+            if (order.ifood) return <StoreIFoodOrder key={order.id} order={order} open={order.id === orderId} />;
             const canCancel = ['pending', 'confirmed', 'processing'].includes(order.status) && order.delivery_status !== 'delivered' &&
               (!order.dispatch_state || !['in_transit','incident'].includes(order.dispatch_state));
             const canRequeue = !order.dispatch_state && canCancel && order.payment_status === 'paid' && order.delivery_type === 'delivery' &&

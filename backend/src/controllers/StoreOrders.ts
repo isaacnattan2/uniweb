@@ -14,14 +14,19 @@ export async function listStoreOrders(req: Request, res: Response) {
     return res.sendStatus(400);
   }
   const { rows } = await query(
-    `SELECT o.id, o.order_number, o.created_at, o.total, o.order_status AS status, o.payment_status,
-            o.delivery_type, o.delivery_status, (COALESCE(lead.delivery_driver_id, o.delivery_driver_id) IS NOT NULL) AS delivery_assigned,
-            j.state AS dispatch_state, j.slot_at, stop.collected_at
+    `SELECT * FROM (
+     SELECT o.id, o.order_number, o.created_at, o.total::text, o.order_status::text AS status, o.payment_status::text,
+            o.delivery_type::text, o.delivery_status::text, (COALESCE(lead.delivery_driver_id, o.delivery_driver_id) IS NOT NULL) AS delivery_assigned,
+            j.state::text AS dispatch_state, j.slot_at, stop.collected_at, NULL::jsonb AS ifood
      FROM orders o LEFT JOIN delivery_route_stops stop ON stop.order_id = o.id
      LEFT JOIN orders lead ON lead.id = stop.route_order_id
      LEFT JOIN delivery_dispatch j ON j.order_id = COALESCE(stop.route_order_id, o.id)
      WHERE o.business_id = $1 AND o.deleted_at IS NULL AND NOT o.passenger_ride${orderId ? ' AND o.id = $4' : ''}
-     ORDER BY o.created_at DESC NULLS LAST, o.id LIMIT $2 OFFSET $3`,
+     UNION ALL
+     SELECT i.id, COALESCE(i.details->>'displayId', i.external_id::text), i.created_at, i.details->>'total', i.status,
+            NULL, NULL, NULL, false, NULL, NULL, NULL, i.details
+     FROM ifood_orders i WHERE i.business_id = $1${orderId ? ' AND i.id = $4' : ''}
+     ) AS store_orders ORDER BY created_at DESC NULLS LAST, id LIMIT $2 OFFSET $3`,
     orderId ? [req.params.id, pageSize + 1, 0, orderId] : [req.params.id, pageSize + 1, Number(offset)]
   );
   res.set('Cache-Control', 'no-store');

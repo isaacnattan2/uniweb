@@ -1,4 +1,4 @@
-type Work = 'dispatch' | 'refunds' | 'cards';
+type Work = 'dispatch' | 'refunds' | 'cards' | 'ifood';
 const listeners = new Map<Work, () => void>();
 
 export function onWork(work: Work, listener: () => void) {

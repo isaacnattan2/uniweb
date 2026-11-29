@@ -120,3 +120,15 @@ O checkout aplica condições somente a pedidos Pix de uma loja. Cartão permane
 Aplique também `migrations/add_asaas_card_split_condition.sql` e `migrations/add_business_card_payment_configured.sql`. O simulador salva condições independentes para Pix e cartão em cada loja. O checkout usa o limite definido em **Pagamentos**. Se o cartão ou o limite ainda não tiver confirmação, o admin pode autorizar explicitamente o limite simulado ao aplicar a condição. Para um limite de 1x, selecione fixo ou percentual. Para limites acima de 1x, selecione percentual. A projeção para a loja usa a maior tarifa das opções oferecidas pelo limite cadastrado. O Asaas efetiva cada split percentual sobre o líquido da respectiva parcela.
 
 No teste de cartão, o repasse manual ao entregador é liberado no Sandbox após o recebimento de todas as parcelas e a confirmação dos splits correspondentes. Aprovação do pagamento e crédito em saldo são etapas distintas.
+
+## Recebimento de pedidos do iFood
+
+1. Aplique `migrations/add_ifood_integration.sql` por uma conexão direta ao Postgres no ambiente de teste antes de publicar a atualização em produção.
+2. Configure `IFOOD_CREDENTIAL_ENCRYPTION_KEY` como segredo do backend. Gere 32 bytes em Base64 com `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"`. Preserve a chave entre deploys para que o backend possa ler as credenciais já cadastradas.
+3. Use um aplicativo centralizado no Portal do Desenvolvedor iFood com acesso a eventos e detalhes de pedidos da categoria FOOD. Solicite acesso ao Merchant ID da loja. Para lojas de produção, use um aplicativo homologado e aguarde a aprovação da loja no Portal do Parceiro.
+4. No UniWeb, abra **Admin → Lojistas → loja → Integração iFood**. Preencha **Merchant ID**, **Client ID** e **Client Secret**, marque **Receber pedidos do iFood** e salve. O backend obtém e renova o token automaticamente. Reabra a seção após a primeira sincronização para conferir o horário ou um erro de acesso.
+5. Gere um pedido de teste no iFood e confira o registro em **Minhas lojas → loja → Pedidos**. Os pedidos do iFood são identificados pela origem e recebem atualizações de status. A confirmação, o preparo e o cancelamento são operados pelo Gestor de Pedidos do iFood. O recebimento pela Uni não envia sinal de abertura ao iFood.
+
+O escopo desta integração é receber e exibir pedidos FOOD. A homologação para operar todo o ciclo de pedidos dentro da Uni também exige ações de confirmação, cancelamento e despacho na API do iFood.
+
+[Autorização de lojas no Portal do Desenvolvedor](https://developer.ifood.com.br/en-US/docs/getting-started/first-steps/request-access) · [Critérios de homologação de pedidos](https://developer.ifood.com.br/en-US/docs/food/guides/modules/order/homologation)
