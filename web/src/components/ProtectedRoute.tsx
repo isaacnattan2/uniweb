@@ -9,10 +9,11 @@ interface ProtectedRouteProps {
 
 export function ProtectedRoute({ children, roles }: ProtectedRouteProps) {
   const { token, userType } = useAuthStore();
-  const { pathname, search } = useLocation();
+  const { pathname, search, hash } = useLocation();
   
   if (!token) {
-    const from = /^\/(?:business|order)\//.test(pathname) ? pathname + search : undefined;
+    const from = pathname === '/account' && hash === '#fitting-account-title' ? pathname + hash :
+      /^\/(?:business|order)\//.test(pathname) ? pathname + search : undefined;
     return <Navigate to={roles?.length === 1 && roles[0] === 'driver' ? '/login/driver' : '/login'} state={from ? { from } : undefined} replace />;
   }
   if (roles && (!userType || !roles.includes(userType))) {

@@ -34,12 +34,24 @@ const titles = {
 };
 
 type OrderEvent = keyof typeof titles;
-type PushEvent = OrderEvent | 'driver_presence';
+type PushEvent = OrderEvent | 'driver_presence' | 'fitting_completed' | 'fitting_failed';
 
 function pushTitle(event: PushEvent, passengerRide = false) {
   if (event === 'driver_presence') return 'Presença de entregadores';
+  if (event === 'fitting_completed') return 'Sua prova virtual está pronta';
+  if (event === 'fitting_failed') return 'Não foi possível gerar sua prova virtual';
   if (event === 'cancelled' && passengerRide) return 'Corrida cancelada';
   return titles[event];
+}
+
+export async function notifyVirtualFitting(userId: string, jobId: string, completed: boolean) {
+  const appId = process.env.ONESIGNAL_WEB_APP_ID;
+  const key = process.env.ONESIGNAL_WEB_API_KEY;
+  const origin = process.env.ONESIGNAL_WEB_ORIGIN;
+  if (!appId || !key || !origin) return false;
+  return sendPush(appId, key, [userId], completed ? 'fitting_completed' : 'fitting_failed',
+    completed ? 'Abra Minha conta para ver a simulação.' : 'Abra Minha conta para acompanhar suas provas.',
+    { url: new URL('/account#fitting-account-title', origin).href }, jobId);
 }
 
 async function recordDriverPush(driverIds: string[], kind: OrderEvent, orderId: string, body: string,
@@ -225,7 +237,7 @@ async function sendPush(appId: string, apiKey: string, recipients: string[], eve
       }),
     });
     if (!response.ok) {
-      console.warn('OneSignal recusou o envio do pedido', event, response.status);
+      console.warn('OneSignal recusou a notificação', event, response.status);
       return false;
     }
     if (event === 'delivery_offer') {
@@ -237,7 +249,7 @@ async function sendPush(appId: string, apiKey: string, recipients: string[], eve
     }
     return true;
   } catch (error) {
-    console.warn('Falha no envio do push do pedido', event, error);
+    console.warn('Falha no envio da notificação', event, error);
     return false;
   }
 }

@@ -138,10 +138,14 @@ export function StorePush() {
       }
       const path = url.pathname + url.search;
       const orderPath = userType === 'business' ? /^\/business\/[\da-f-]{36}\?order=[\da-f-]{36}$/i : /^\/order\/[\da-f-]{36}$/i;
-      if (!orderPath.test(path)) return;
+      const fittingPath = userType === 'customer' && path === '/account' && url.hash === '#fitting-account-title';
+      if (!fittingPath && !orderPath.test(path)) return;
       event.preventDefault();
       setOrders((previous) => previous.some((order) => order.id === id)
-        ? previous : [{ id, path, title: title || 'Atualização do pedido', body }, ...previous]);
+        ? previous : [{
+          id, path: fittingPath ? path + url.hash : path,
+          title: title || (fittingPath ? 'Atualização da prova virtual' : 'Atualização do pedido'), body,
+        }, ...previous]);
     };
     ready.Notifications.addEventListener('foregroundWillDisplay', onOrder);
     return () => ready.Notifications.removeEventListener('foregroundWillDisplay', onOrder);
@@ -202,13 +206,13 @@ export function StorePush() {
         </div>,
         header
       )}
-      {orders.length > 0 && <section className="store-push-stack" aria-label="Notificações de pedidos" aria-live="polite">
+      {orders.length > 0 && <section className="store-push-stack" aria-label="Notificações" aria-live="polite">
         {orders.map((order) => (
           <article className="store-push-card" key={order.id}>
             <Link className="store-push-link" to={order.path} onClick={() => dismissOrder(order.id)}>
               <strong>{order.title}</strong>
               {order.body && <span>{order.body}</span>}
-              <span className="store-push-action">Ver pedido</span>
+              <span className="store-push-action">{order.path === '/account#fitting-account-title' ? 'Ver minhas provas' : 'Ver pedido'}</span>
             </Link>
             <button type="button" className="store-push-close" aria-label="Dispensar notificação"
               onClick={() => dismissOrder(order.id)}>×</button>

@@ -30,7 +30,7 @@ export function LoginPage({ driver = false }: { driver?: boolean }) {
       }
       login(token, user.id, user.user_type);
       const from = location.state?.from;
-      const customerDestination = typeof from === 'string' && (from === '/cart' || isSegmentShopDestination(from) ||
+      const customerDestination = typeof from === 'string' && (from === '/cart' || from === '/account#fitting-account-title' || isSegmentShopDestination(from) ||
         /^\/store\/[\da-f-]{36}(?:\?product=[\da-f-]{36})?$/i.test(from) ||
         /^\/order\/[\da-f-]{36}$/i.test(from)) ? from : '/shop';
       const storeDestination = typeof from === 'string' && /^\/business\/[\da-f-]{36}\?order=[\da-f-]{36}$/i.test(from) ? from : '/dashboard';

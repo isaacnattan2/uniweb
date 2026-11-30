@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../context/store';
 import { api, resolveAssetUrl } from '../services/api';
 import { useFeedback } from './Feedback';
@@ -122,12 +122,18 @@ function SavedMeasurementsForm({ saved }: { saved?: Measurements }) {
 
 export function VirtualFittingAccount() {
   const { confirmAction } = useFeedback();
+  const { hash } = useLocation();
+  const title = useRef<HTMLHeadingElement>(null);
   const [account, setAccount] = useState<Account>();
   const [file, setFile] = useState<File>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   const active = account?.jobs.some(job => ['queued', 'submitting', 'processing'].includes(job.status)) || false;
+  const available = account?.available;
+  useEffect(() => {
+    if (available && hash === '#fitting-account-title') title.current?.scrollIntoView({ block: 'start' });
+  }, [available, hash]);
   useEffect(() => {
     const request = new AbortController();
     let timer: number;
@@ -178,7 +184,7 @@ export function VirtualFittingAccount() {
   }
   if (account && !account.available) return null;
   return <section className="fitting-panel" aria-labelledby="fitting-account-title">
-    <h2 id="fitting-account-title">Provador virtual</h2>
+    <h2 id="fitting-account-title" ref={title}>Provador virtual</h2>
     {error && <p role="alert">{error}</p>}
     {!account ? <p>Carregando provador…</p> : <>
       <SavedMeasurementsForm saved={account.measurements} />
@@ -268,7 +274,10 @@ export function ProductFitting({ productId, returnTo }: { productId: string; ret
   if (!availability?.available || (userType && userType !== 'customer')) return null;
   if (!userType) return <Link className="btn-secondary" to="/login" state={{ from: returnTo }}>Provar</Link>;
   if (!open) return <button type="button" className="btn-secondary" onClick={() => void begin()}>Provar</button>;
-  if (queued) return <p role="status">Prova solicitada. Você pode continuar comprando e acompanhar em <Link to="/account">Minha conta</Link>.</p>;
+  if (queued) return <div role="status">
+    <p>O processamento da sua prova começou. Você pode continuar comprando e receberá uma notificação quando terminar se os avisos do navegador estiverem ativados.</p>
+    <p>Acompanhe em <Link to="/account#fitting-account-title">Minha conta</Link>.</p>
+  </div>;
   return <form className="fitting-form fitting-panel" onSubmit={submit}>
     <h3>Provar esta peça</h3>
     {error && <p role="alert">{error}</p>}

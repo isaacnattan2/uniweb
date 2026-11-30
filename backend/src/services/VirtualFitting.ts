@@ -1,6 +1,7 @@
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { Readable } from 'node:stream';
 import { query } from '../config/database';
+import { notifyVirtualFitting } from './OrderPush';
 
 export const maxPhotoBytes = 3 * 1024 * 1024;
 export const virtualFittingCategories = ['tops', 'bottoms', 'one-pieces'];
@@ -116,8 +117,24 @@ export async function nextVirtualFittingCheck() {
       SELECT next_check_at AS due_at FROM virtual_fitting_jobs WHERE $1 AND status IN ('queued','submitting','processing')
       UNION ALL SELECT expires_at FROM virtual_fitting_jobs
       UNION ALL SELECT expires_at FROM virtual_fitting_photos WHERE NOT saved
+      UNION ALL SELECT notification_next_at FROM virtual_fitting_jobs WHERE notification_next_at IS NOT NULL
     ) due`, [fittingAvailable()]);
   return result.rows[0].due_at;
+}
+
+async function sendPendingFittingNotification() {
+  const { rows: [job] } = await query(`
+    UPDATE virtual_fitting_jobs SET notification_attempts = notification_attempts + 1,
+      notification_next_at = now() + interval '1 minute'
+    WHERE id = (SELECT id FROM virtual_fitting_jobs WHERE notification_next_at <= now()
+      AND expires_at > now() ORDER BY notification_next_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+    RETURNING id, user_id, status, notification_attempts`);
+  if (!job) return;
+
+  const sent = await notifyVirtualFitting(job.user_id, job.id, job.status === 'completed');
+  if (sent || job.notification_attempts >= 3) {
+    await query('UPDATE virtual_fitting_jobs SET notification_next_at = NULL WHERE id = $1', [job.id]);
+  }
 }
 
 export async function processVirtualFitting() {
@@ -132,11 +149,13 @@ export async function processVirtualFitting() {
     if (status === 'completed' || status === 'processing' || status === 'failed') await deleteFittingImage(`results/${id}`);
     await query('DELETE FROM virtual_fitting_jobs WHERE id = $1 AND expires_at <= now()', [id]);
   }
+  await sendPendingFittingNotification();
   if (!fittingAvailable()) return;
 
   const claimed = await query(`
     UPDATE virtual_fitting_jobs SET
       status = CASE WHEN status = 'queued' THEN 'submitting' WHEN status = 'submitting' THEN 'failed' ELSE status END,
+      notification_next_at = CASE WHEN status = 'submitting' THEN now() ELSE notification_next_at END,
       next_check_at = now() + interval '90 seconds'
     WHERE id = (SELECT id FROM virtual_fitting_jobs
       WHERE next_check_at <= now() AND expires_at > now() AND status IN ('queued','submitting','processing')
@@ -179,9 +198,9 @@ export async function processVirtualFitting() {
     const data = Buffer.from(encoded, 'base64');
     if (imageType(data) !== 'image/jpeg') throw new Error('Resultado do provador inválido');
     await writeFittingImage(`results/${job.id}`, data, 'image/jpeg');
-    await query("UPDATE virtual_fitting_jobs SET status = 'completed' WHERE id = $1", [job.id]);
+    await query("UPDATE virtual_fitting_jobs SET status = 'completed', notification_next_at = now() WHERE id = $1", [job.id]);
   } catch (error) {
     console.error('Falha no processamento do provador', job.id, error instanceof Error ? error.message : 'erro desconhecido');
-    await query("UPDATE virtual_fitting_jobs SET status = 'failed' WHERE id = $1", [job.id]);
+    await query("UPDATE virtual_fitting_jobs SET status = 'failed', notification_next_at = now() WHERE id = $1", [job.id]);
   }
 }

@@ -23,6 +23,9 @@ test('isolates customer photos and keeps measurements out of the Runpod request'
     VIRTUAL_FITTING_PRIVATE_BUCKET: 'private-fitting',
     RUNPOD_API_KEY: 'test-key',
     RUNPOD_VIRTUAL_FITTING_ENDPOINT: 'example',
+    ONESIGNAL_WEB_APP_ID: 'test-app',
+    ONESIGNAL_WEB_API_KEY: 'test-web-key',
+    ONESIGNAL_WEB_ORIGIN: 'https://uniweb.example.test',
   };
   const previous = Object.fromEntries(Object.keys(settings).map(key => [key, process.env[key]]));
   Object.assign(process.env, settings);
@@ -44,6 +47,7 @@ test('isolates customer photos and keeps measurements out of the Runpod request'
   let processing = false;
   let role = 'customer';
   let savedMeasurements;
+  let pendingNotification = false;
   t.mock.method(db, 'query', async (sql, values) => {
     if (sql.includes('SELECT id, user_type FROM users')) return { rows: [{ id: userId, user_type: role }], rowCount: 1 };
     if (sql.includes('SELECT owner_id FROM businesses')) {
@@ -70,7 +74,13 @@ test('isolates customer photos and keeps measurements out of the Runpod request'
       return { rows: [], rowCount: 0 };
     }
     assert.ok(processing, sql);
-    if (sql.includes('FOR UPDATE SKIP LOCKED')) return { rows: [{
+    if (sql.includes('SET notification_attempts = notification_attempts + 1')) return pendingNotification ?
+      { rows: [{ id: jobId, user_id: userId, status: 'completed', notification_attempts: 1 }], rowCount: 1 } : { rows: [], rowCount: 0 };
+    if (sql.includes('SET notification_next_at = NULL')) {
+      assert.deepEqual(values, [jobId]);
+      return { rows: [], rowCount: 1 };
+    }
+    if (sql.includes('FOR UPDATE SKIP LOCKED')) return pendingNotification ? { rows: [], rowCount: 0 } : { rows: [{
       id: jobId, status: 'submitting', user_id: userId, product_id: productId, photo_id: photoId,
       measurements: { chest: 90 },
     }], rowCount: 1 };
@@ -136,6 +146,15 @@ test('isolates customer photos and keeps measurements out of the Runpod request'
 
   processing = true;
   const remote = t.mock.method(global, 'fetch', async (url, request) => {
+    if (pendingNotification) {
+      assert.equal(url, 'https://api.onesignal.com/notifications');
+      const notification = JSON.parse(request.body);
+      assert.deepEqual(notification.include_aliases, { external_id: [userId] });
+      assert.equal(notification.idempotency_key, jobId);
+      assert.equal(notification.url, 'https://uniweb.example.test/account#fitting-account-title');
+      assert.match(notification.headings.en, /prova virtual está pronta/);
+      return new Response('{}');
+    }
     assert.equal(url, 'https://api.runpod.ai/v2/example/run');
     assert.deepEqual(JSON.parse(request.body).input, {
       person_image_base64: jpeg.toString('base64'), garment_image_base64: jpeg.toString('base64'),
@@ -146,4 +165,7 @@ test('isolates customer photos and keeps measurements out of the Runpod request'
   await processVirtualFitting();
   assert.equal(remote.mock.callCount(), 1);
   assert.deepEqual(objects.map(object => object.Bucket).sort(), ['catalog', 'private-fitting']);
+  pendingNotification = true;
+  await processVirtualFitting();
+  assert.equal(remote.mock.callCount(), 2);
 });
