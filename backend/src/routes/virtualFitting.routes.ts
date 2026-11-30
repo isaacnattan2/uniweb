@@ -13,6 +13,12 @@ const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: maxPhotoBytes, files: 1, fields: 2 } });
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const jobFields = 'id, product_name, status, measurements, size_chart, created_at, expires_at';
+function validMeasurements(value: unknown) {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value) &&
+    Object.entries(value).every(([key, measurement]) => ['chest', 'waist', 'hips'].includes(key) &&
+      typeof measurement === 'number' && Number.isFinite(measurement) && measurement >= 20 && measurement <= 300));
+}
+
 const route = (fn: (req: AuthRequest, res: Response) => Promise<unknown>) =>
   (req: AuthRequest, res: Response, next: NextFunction) => { void fn(req, res).catch(next); };
 
@@ -83,14 +89,31 @@ router.use((req: AuthRequest, res, next) => {
 
 router.get('/account', route(async (req, res) => {
   if (!fittingStorageAvailable()) return res.json({ available: false, photos: [], jobs: [] });
-  const [photos, jobs, stores] = await Promise.all([
+  const [photos, jobs, stores, profile] = await Promise.all([
     query('SELECT id, created_at FROM virtual_fitting_photos WHERE user_id = $1 AND saved ORDER BY created_at DESC', [req.userId]),
     query(`SELECT ${jobFields} FROM virtual_fitting_jobs WHERE user_id = $1 AND expires_at > now() ORDER BY created_at DESC LIMIT 20`, [req.userId]),
     query(`SELECT 1 FROM virtual_fitting_stores s JOIN businesses b ON b.id = s.business_id JOIN users u ON u.id = b.owner_id
       WHERE s.enabled AND b.status = 'active' AND b.deleted_at IS NULL AND u.status = 'active' LIMIT 1`),
+    query('SELECT measurements FROM virtual_fitting_measurement_profiles WHERE user_id = $1', [req.userId]),
   ]);
   const canUpload = fittingAvailable() && Boolean(stores.rowCount);
-  res.json({ available: canUpload || Boolean(photos.rowCount || jobs.rowCount), canUpload, photos: photos.rows, jobs: jobs.rows });
+  const measurements = profile.rows[0]?.measurements ?? {};
+  res.json({
+    available: canUpload || Boolean(photos.rowCount || jobs.rowCount || profile.rowCount),
+    canUpload, photos: photos.rows, jobs: jobs.rows, measurements,
+  });
+}));
+
+router.put('/measurements', route(async (req, res) => {
+  const measurements = req.body?.measurements;
+  if (!validMeasurements(measurements)) return res.status(400).json({ error: 'Confira as medidas em centímetros.' });
+  if (Object.keys(measurements).length) {
+    await query(`INSERT INTO virtual_fitting_measurement_profiles (user_id, measurements) VALUES ($1, $2)
+      ON CONFLICT (user_id) DO UPDATE SET measurements = EXCLUDED.measurements`, [req.userId, measurements]);
+  } else {
+    await query('DELETE FROM virtual_fitting_measurement_profiles WHERE user_id = $1', [req.userId]);
+  }
+  res.json({ measurements });
 }));
 
 router.use((req, res, next) => {
@@ -156,11 +179,9 @@ router.delete('/photos/:id', route(async (req, res) => {
 
 router.post('/jobs', route(async (req, res) => {
   if (!fittingAvailable()) return res.status(503).json({ error: 'O provador está temporariamente indisponível.' });
-  const { productId, photoId, requestId, measurements = {} } = req.body ?? {};
+  const { productId, photoId, requestId, measurements = {}, saveMeasurements = false } = req.body ?? {};
   if (![productId, photoId, requestId].every(value => typeof value === 'string' && uuid.test(value)) ||
-    !measurements || typeof measurements !== 'object' || Array.isArray(measurements) ||
-    !Object.entries(measurements).every(([key, value]) => ['chest', 'waist', 'hips'].includes(key) &&
-      typeof value === 'number' && Number.isFinite(value) && value >= 20 && value <= 300)) {
+    !validMeasurements(measurements) || typeof saveMeasurements !== 'boolean') {
     return res.status(400).json({ error: 'Confira a foto, a peça e as medidas em centímetros.' });
   }
   const client = await getClient();
@@ -194,6 +215,11 @@ router.post('/jobs', route(async (req, res) => {
       (id, user_id, business_id, product_id, product_name, photo_id, request_id, measurements, size_chart)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING ${jobFields}`,
     [randomUUID(), req.userId, product.business_id, productId, product.name, photoId, requestId, measurements, product.size_chart]);
+    if (saveMeasurements && Object.keys(measurements).length) {
+      await client.query(`INSERT INTO virtual_fitting_measurement_profiles (user_id, measurements) VALUES ($1, $2)
+        ON CONFLICT (user_id) DO UPDATE SET measurements = virtual_fitting_measurement_profiles.measurements || EXCLUDED.measurements`,
+      [req.userId, measurements]);
+    }
     await client.query('COMMIT');
     wakeWork('virtualFitting');
     res.status(202).json(result.rows[0]);

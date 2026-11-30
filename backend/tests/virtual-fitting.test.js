@@ -43,12 +43,23 @@ test('isolates customer photos and keeps measurements out of the Runpod request'
 
   let processing = false;
   let role = 'customer';
+  let savedMeasurements;
   t.mock.method(db, 'query', async (sql, values) => {
     if (sql.includes('SELECT id, user_type FROM users')) return { rows: [{ id: userId, user_type: role }], rowCount: 1 };
     if (sql.includes('SELECT owner_id FROM businesses')) {
       return { rows: [{ owner_id: values[0] === productId ? userId : photoId }], rowCount: 1 };
     }
     if (sql.includes('SELECT enabled FROM virtual_fitting_stores')) return { rows: [{ enabled: true }], rowCount: 1 };
+    if (sql.includes('INSERT INTO virtual_fitting_measurement_profiles')) {
+      assert.equal(values[0], userId);
+      savedMeasurements = values[1];
+      return { rows: [], rowCount: 1 };
+    }
+    if (sql.includes('DELETE FROM virtual_fitting_measurement_profiles')) {
+      assert.deepEqual(values, [userId]);
+      savedMeasurements = undefined;
+      return { rows: [], rowCount: 1 };
+    }
     if (sql.includes('SELECT id, mime_type FROM virtual_fitting_photos')) {
       assert.deepEqual(values, [photoId, userId]);
       return { rows: [], rowCount: 0 };
@@ -85,6 +96,24 @@ test('isolates customer photos and keeps measurements out of the Runpod request'
   assert.equal(catalogKey('https://other.test/catalog/products/' + productId + '.jpg'), null);
   assert.equal(catalogKey(catalogImage), catalogKeyForTest);
   assert.equal(catalogKey('https://storage.example.test/catalog/products/../avatars/profile.jpg'), null);
+
+  async function updateMeasurements(measurements) {
+    return fetch(`${base}/measurements`, {
+      method: 'PUT', headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: photoId, measurements }),
+    });
+  }
+  const invalid = await updateMeasurements({ chest: '90' });
+  assert.equal(invalid.status, 400);
+  await invalid.text();
+  const save = await updateMeasurements({ chest: 90, waist: 74.5 });
+  assert.equal(save.status, 200);
+  assert.deepEqual(await save.json(), { measurements: { chest: 90, waist: 74.5 } });
+  assert.deepEqual(savedMeasurements, { chest: 90, waist: 74.5 });
+  const clear = await updateMeasurements({});
+  assert.equal(clear.status, 200);
+  await clear.text();
+  assert.equal(savedMeasurements, undefined);
 
   role = 'business';
   const ownStore = await fetch(`${base}/stores/${productId}`, { headers });

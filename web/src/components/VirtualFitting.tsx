@@ -9,12 +9,15 @@ const base = '/virtual-fitting';
 const types = 'image/jpeg,image/png,image/webp';
 const labels = { chest: 'Busto/tórax', waist: 'Cintura', hips: 'Quadril' };
 type Measurement = keyof typeof labels;
+type Measurements = Partial<Record<Measurement, number>>;
+type MeasurementInputs = Partial<Record<Measurement, string>>;
+const measurementFields: Measurement[] = ['chest', 'waist', 'hips'];
 type Photo = { id: string; created_at: string };
 type Job = {
   id: string; product_name: string; status: 'queued' | 'submitting' | 'processing' | 'completed' | 'failed';
-  measurements: Partial<Record<Measurement, number>>; size_chart: string;
+  measurements: Measurements; size_chart: string;
 };
-type Account = { available: boolean; canUpload?: boolean; photos: Photo[]; jobs: Job[] };
+type Account = { available: boolean; canUpload?: boolean; photos: Photo[]; jobs: Job[]; measurements?: Measurements };
 type Availability = { available: boolean; category?: string; sizeChart?: string };
 type ProductConfig = { enabled: boolean; image_url: string | null; category: string | null; photo_type: string | null; size_chart: string | null };
 
@@ -60,6 +63,61 @@ function FitReference({ sizeChart, measurements }: { sizeChart?: string; measure
     </p>}
     <p>Simulação visual. Compare suas medidas com a tabela da peça para escolher o tamanho.</p>
   </>;
+}
+
+function measurementInputs(measurements: Measurements = {}): MeasurementInputs {
+  return Object.fromEntries(Object.entries(measurements).map(([key, value]) => [key, String(value)]));
+}
+
+function measurementValues(values: MeasurementInputs, fields: Measurement[] = measurementFields): Measurements {
+  return Object.fromEntries(fields.flatMap(key => values[key] ? [[key, Number(values[key])]] : []));
+}
+
+function MeasurementFields({ fields, values, onChange }: {
+  fields: Measurement[]; values: MeasurementInputs; onChange: (key: Measurement, value: string) => void;
+}) {
+  return <div className="fitting-measurements">{fields.map(key => <label key={key}>{labels[key]}
+    <input type="number" min="20" max="300" step="0.1" value={values[key] ?? ''}
+      onChange={event => onChange(key, event.target.value)} />
+  </label>)}</div>;
+}
+
+function SavedMeasurementsForm({ saved }: { saved?: Measurements }) {
+  const [values, setValues] = useState<MeasurementInputs>(() => measurementInputs(saved));
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setMessage('');
+    setError('');
+    try {
+      const measurements = measurementValues(values);
+      await api.put(base + '/measurements', { measurements });
+      setMessage(Object.keys(measurements).length ? 'Medidas salvas.' : 'Medidas removidas.');
+    } catch (error) {
+      setError(errorMessage(error, 'Não foi possível salvar as medidas.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <form className="fitting-form" onSubmit={save}>
+    <fieldset disabled={busy}>
+      <legend>Minhas medidas em cm</legend>
+      <MeasurementFields fields={measurementFields} values={values} onChange={(key, value) => {
+        setValues(previous => ({ ...previous, [key]: value }));
+        setMessage('');
+      }} />
+      <p>Usaremos os valores salvos nas próximas provas. Para remover uma medida, deixe o campo vazio e salve.</p>
+      <button className="btn-secondary">Salvar medidas</button>
+    </fieldset>
+    {message && <p role="status">{message}</p>}
+    {error && <p role="alert">{error}</p>}
+  </form>;
 }
 
 export function VirtualFittingAccount() {
@@ -123,6 +181,7 @@ export function VirtualFittingAccount() {
     <h2 id="fitting-account-title">Provador virtual</h2>
     {error && <p role="alert">{error}</p>}
     {!account ? <p>Carregando provador…</p> : <>
+      <SavedMeasurementsForm saved={account.measurements} />
       <h3>Minhas fotos</h3>
       <p>Salve até cinco fotos suas. Use uma foto de frente, com boa iluminação e a região da peça visível.</p>
       {account.canUpload && <form onSubmit={add} className="fitting-form">
@@ -154,11 +213,14 @@ export function ProductFitting({ productId, returnTo }: { productId: string; ret
   const [photoId, setPhotoId] = useState('');
   const [file, setFile] = useState<File>();
   const [save, setSave] = useState(false);
-  const [measurements, setMeasurements] = useState<Partial<Record<Measurement, string>>>({});
+  const [measurements, setMeasurements] = useState<MeasurementInputs>({});
+  const [saveMeasurements, setSaveMeasurements] = useState(false);
   const [busy, setBusy] = useState(false);
   const [queued, setQueued] = useState(false);
   const [error, setError] = useState('');
   const submission = useRef<{ requestId: string; photoId?: string }>({ requestId: crypto.randomUUID() });
+  const fields: Measurement[] = availability?.category === 'tops' ? ['chest', 'waist'] :
+    availability?.category === 'bottoms' ? ['waist', 'hips'] : measurementFields;
   useEffect(() => {
     const request = new AbortController();
     api.get<Availability>(base + '/availability/' + productId, { signal: request.signal })
@@ -173,6 +235,7 @@ export function ProductFitting({ productId, returnTo }: { productId: string; ret
       const { data } = await api.get<Account>(base + '/account');
       setPhotos(data.photos);
       setPhotoId(data.photos[0]?.id || '');
+      setMeasurements(measurementInputs(data.measurements));
     } catch (error) {
       setError(errorMessage(error, 'Não foi possível carregar suas fotos.'));
     }
@@ -186,8 +249,10 @@ export function ProductFitting({ productId, returnTo }: { productId: string; ret
     try {
       const request = submission.current;
       if (!request.photoId) request.photoId = photoId || (await uploadPhoto(file!, save)).id;
-      const values = Object.fromEntries(Object.entries(measurements).filter(([, value]) => value !== '').map(([key, value]) => [key, Number(value)]));
-      await api.post(base + '/jobs', { productId, photoId: request.photoId, requestId: request.requestId, measurements: values });
+      await api.post(base + '/jobs', {
+        productId, photoId: request.photoId, requestId: request.requestId,
+        measurements: measurementValues(measurements, fields), saveMeasurements,
+      });
       setQueued(true);
     } catch (error) {
       setError(errorMessage(error, 'Não foi possível solicitar a prova.'));
@@ -204,8 +269,6 @@ export function ProductFitting({ productId, returnTo }: { productId: string; ret
   if (!userType) return <Link className="btn-secondary" to="/login" state={{ from: returnTo }}>Provar</Link>;
   if (!open) return <button type="button" className="btn-secondary" onClick={() => void begin()}>Provar</button>;
   if (queued) return <p role="status">Prova solicitada. Você pode continuar comprando e acompanhar em <Link to="/account">Minha conta</Link>.</p>;
-  const fields: Measurement[] = availability.category === 'tops' ? ['chest', 'waist'] :
-    availability.category === 'bottoms' ? ['waist', 'hips'] : ['chest', 'waist', 'hips'];
   return <form className="fitting-form fitting-panel" onSubmit={submit}>
     <h3>Provar esta peça</h3>
     {error && <p role="alert">{error}</p>}
@@ -231,12 +294,15 @@ export function ProductFitting({ productId, returnTo }: { productId: string; ret
       </fieldset>
       <fieldset disabled={busy}>
         <legend>Suas medidas em cm (opcional)</legend>
-        <div className="fitting-measurements">{fields.map(key => <label key={key}>{labels[key]}
-          <input type="number" min="20" max="300" step="0.1" value={measurements[key] ?? ''} onChange={event => {
+        <MeasurementFields fields={fields} values={measurements} onChange={(key, value) => {
+          submission.current.requestId = crypto.randomUUID();
+          setMeasurements(previous => ({ ...previous, [key]: value }));
+        }} />
+        <label><input type="checkbox" checked={saveMeasurements} disabled={!fields.some(key => measurements[key])}
+          onChange={event => {
             submission.current.requestId = crypto.randomUUID();
-            setMeasurements(previous => ({ ...previous, [key]: event.target.value }));
-          }} />
-        </label>)}</div>
+            setSaveMeasurements(event.target.checked);
+          }} /> Salvar medidas preenchidas para próximas provas</label>
         <FitReference sizeChart={availability.sizeChart} />
       </fieldset>
       <p>Ao solicitar a prova, sua foto será enviada ao Runpod para gerar a simulação.</p>

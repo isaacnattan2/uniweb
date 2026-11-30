@@ -323,7 +323,8 @@ O botão **Entrega em tempo real** aparece nos pedidos em andamento e consulta a
 
 ## Provador virtual
 
-Aplique `backend/migrations/add_virtual_fitting.sql` depois da migração de fotos dos produtos.
+Aplique `backend/migrations/add_virtual_fitting.sql` depois da migração de fotos dos produtos,
+seguida de `backend/migrations/add_virtual_fitting_measurements.sql`.
 No ambiente do backend, configure `RUNPOD_API_KEY`, `RUNPOD_VIRTUAL_FITTING_ENDPOINT` e
 `VIRTUAL_FITTING_PRIVATE_BUCKET`. Use um bucket com acesso privado, separado de
 `NEON_STORAGE_BUCKET`, no mesmo endpoint S3. Confirme no ambiente de teste que a leitura
