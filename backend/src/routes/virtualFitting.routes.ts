@@ -57,9 +57,12 @@ router.put('/products/:id', requireProductAccess, route(async (req, res) => {
     await query('DELETE FROM virtual_fitting_products WHERE product_id = $1', [req.params.id]);
     return res.sendStatus(204);
   }
-  if (typeof imageUrl !== 'string' || !catalogKey(imageUrl) || !virtualFittingCategories.includes(category) ||
-    !['flat-lay', 'model'].includes(photoType) || typeof sizeChart !== 'string' || sizeChart.length > 1200) {
-    return res.status(400).json({ error: 'Selecione uma foto JPEG, PNG ou WebP da peça e preencha os dados do provador.' });
+  if (typeof imageUrl !== 'string' || !catalogKey(imageUrl)) {
+    return res.status(400).json({ error: 'Selecione uma foto JPEG, PNG ou WebP salva no catálogo do Uniweb.' });
+  }
+  if (!virtualFittingCategories.includes(category) || !['flat-lay', 'model'].includes(photoType) ||
+    typeof sizeChart !== 'string' || sizeChart.length > 1200) {
+    return res.status(400).json({ error: 'Confira o tipo da peça, como ela aparece na foto e o limite de 1200 caracteres da tabela.' });
   }
   const result = await query(`INSERT INTO virtual_fitting_products (product_id, image_url, category, photo_type, size_chart)
     SELECT p.id, $2, $3, $4, $5 FROM products p JOIN virtual_fitting_stores s ON s.business_id = p.business_id AND s.enabled

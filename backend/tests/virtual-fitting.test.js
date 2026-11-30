@@ -12,7 +12,8 @@ test('isolates customer photos and keeps measurements out of the Runpod request'
   const photoId = '1e749b69-d4df-46e6-877a-900e784f6b1f';
   const productId = '179e350a-7ca8-466c-a644-e9f328cfcc72';
   const jobId = '31086114-5c58-46df-9a61-3c9b96388a5d';
-  const catalogImage = 'https://storage.example.test/catalog/products/efd6bd80-47bb-4b44-a927-2a6147fda10b.jpg';
+  const catalogKeyForTest = 'products/demo-2026-11/moda-8-ed72bf71d0c59efe.jpg';
+  const catalogImage = 'https://storage.example.test/catalog/' + catalogKeyForTest;
   const settings = {
     AWS_ENDPOINT_URL_S3: 'https://storage.example.test',
     AWS_REGION: 'us-east-2',
@@ -77,6 +78,8 @@ test('isolates customer photos and keeps measurements out of the Runpod request'
   await response.text();
   assert.deepEqual(objects, []);
   assert.equal(catalogKey('https://other.test/catalog/products/' + productId + '.jpg'), null);
+  assert.equal(catalogKey(catalogImage), catalogKeyForTest);
+  assert.equal(catalogKey('https://storage.example.test/catalog/products/../avatars/profile.jpg'), null);
 
   processing = true;
   const remote = t.mock.method(global, 'fetch', async (url, request) => {

@@ -33,7 +33,7 @@ export function catalogKey(imageUrl: string) {
   if (!process.env.AWS_ENDPOINT_URL_S3 || !process.env.NEON_STORAGE_BUCKET) return null;
   const prefix = `${process.env.AWS_ENDPOINT_URL_S3.replace(/\/+$/, '')}/${encodeURIComponent(process.env.NEON_STORAGE_BUCKET)}/`;
   const key = imageUrl.startsWith(prefix) ? imageUrl.slice(prefix.length) : '';
-  return /^products\/[a-f0-9-]+\.(jpg|png|webp)$/i.test(key) ? key : null;
+  return /^products\/(?:[a-z0-9_-]+\/)*[a-z0-9_-]+\.(jpe?g|png|webp)$/i.test(key) ? key : null;
 }
 
 export function imageType(data: Buffer) {
