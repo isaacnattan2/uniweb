@@ -50,6 +50,11 @@ test('isolates customer photos and keeps measurements out of the Runpod request'
       return { rows: [{ owner_id: values[0] === productId ? userId : photoId }], rowCount: 1 };
     }
     if (sql.includes('SELECT enabled FROM virtual_fitting_stores')) return { rows: [{ enabled: true }], rowCount: 1 };
+    if (sql.includes('SELECT f.product_id, f.image_url')) {
+      assert.deepEqual(values, [productId]);
+      return { rows: [{ product_id: productId, image_url: catalogImage },
+        { product_id: photoId, image_url: 'https://other.test/products/external.jpg' }], rowCount: 2 };
+    }
     if (sql.includes('INSERT INTO virtual_fitting_measurement_profiles')) {
       assert.equal(values[0], userId);
       savedMeasurements = values[1];
@@ -119,7 +124,10 @@ test('isolates customer photos and keeps measurements out of the Runpod request'
   const ownStore = await fetch(`${base}/stores/${productId}`, { headers });
   assert.equal(ownStore.status, 200);
   assert.deepEqual(await ownStore.json(), { enabled: true });
-  const otherStore = await fetch(`${base}/stores/${photoId}`, { headers });
+  const ownStatuses = await fetch(`${base}/stores/${productId}?products=1`, { headers });
+  assert.equal(ownStatuses.status, 200);
+  assert.deepEqual(await ownStatuses.json(), { enabled: true, configuredProductIds: [productId] });
+  const otherStore = await fetch(`${base}/stores/${photoId}?products=1`, { headers });
   assert.equal(otherStore.status, 403);
   await otherStore.text();
   const write = await fetch(`${base}/stores/${productId}`, { method: 'PUT', headers });

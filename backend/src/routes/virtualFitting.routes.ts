@@ -38,7 +38,14 @@ router.use(authMiddleware);
 
 router.get('/stores/:id', requireBusinessAccess, route(async (req, res) => {
   const { rows: [store] } = await query('SELECT enabled FROM virtual_fitting_stores WHERE business_id = $1', [req.params.id]);
-  res.json({ enabled: Boolean(store?.enabled) });
+  const enabled = Boolean(store?.enabled);
+  if (req.query.products !== '1') return res.json({ enabled });
+
+  const { rows } = await query(`SELECT f.product_id, f.image_url
+    FROM virtual_fitting_products f JOIN products p ON p.id = f.product_id
+    WHERE p.business_id = $1 AND p.deleted_at IS NULL
+      AND EXISTS (SELECT 1 FROM product_images i WHERE i.product_id = p.id AND i.image_url = f.image_url)`, [req.params.id]);
+  res.json({ enabled, configuredProductIds: rows.filter(row => catalogKey(row.image_url)).map(row => row.product_id) });
 }));
 
 router.put('/stores/:id', requireAdmin, route(async (req, res) => {

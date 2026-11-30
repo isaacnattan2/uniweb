@@ -64,20 +64,33 @@ export function BusinessPage() {
   const [address, setAddress] = useState(emptyDeliveryAddress);
   const [previousAddress, setPreviousAddress] = useState('');
   const [addressVersion, setAddressVersion] = useState(0);
-  const [fittingStoreId, setFittingStoreId] = useState<string>();
+  const [fittingStore, setFittingStore] = useState<{ id: string; enabled: boolean; configuredProductIds: string[] }>();
   const [fittingProductId, setFittingProductId] = useState<string>();
 
   useEffect(() => {
-    setFittingStoreId(undefined);
+    setFittingStore(undefined);
     setFittingProductId(undefined);
     if (!businessId || activeSection !== 'produtos') return;
     const request = new AbortController();
-    api.get<{ enabled: boolean }>(`/virtual-fitting/stores/${businessId}`, { signal: request.signal })
+    api.get<{ enabled: boolean; configuredProductIds: string[] }>(`/virtual-fitting/stores/${businessId}?products=1`, { signal: request.signal })
       .then(({ data }) => {
-        if (!request.signal.aborted && data.enabled) setFittingStoreId(businessId);
+        if (!request.signal.aborted) setFittingStore({ id: businessId, enabled: data.enabled, configuredProductIds: data.configuredProductIds ?? [] });
       }).catch(() => {});
     return () => request.abort();
   }, [businessId, activeSection]);
+
+  const storeFittingStatus = fittingStore?.id === businessId ? fittingStore : undefined;
+  const configuredFittingProducts = new Set(storeFittingStatus?.configuredProductIds);
+
+  function updateProductFitting(productId: string, enabled: boolean) {
+    setFittingStore(current => {
+      if (!current || current.id !== businessId) return current;
+      const configured = new Set(current.configuredProductIds);
+      if (enabled) configured.add(productId);
+      else configured.delete(productId);
+      return { ...current, configuredProductIds: [...configured] };
+    });
+  }
 
   useEffect(() => {
     if (!businessId) return;
@@ -312,6 +325,7 @@ export function BusinessPage() {
                     <th>Preço</th>
                     <th>Quantidade</th>
                     <th>Status</th>
+                    <th>Provador</th>
                     <th>Ações</th>
                   </tr>
                 </thead>
@@ -319,6 +333,9 @@ export function BusinessPage() {
                   {products.map(product => {
                     const images = product.images?.map(image => image.image_url) ?? [];
                     const fittingOpen = fittingProductId === product.id;
+                    const configured = configuredFittingProducts.has(product.id);
+                    const fittingActive = configured && storeFittingStatus?.enabled && product.status === 'active' && Number(product.stock) > 0;
+                    const fittingStatus = fittingActive ? 'Ativo' : configured ? 'Pausado' : 'Desativado';
                     return <React.Fragment key={product.id}>
                       <tr>
                         <td>{images[0] ? <img className="product-table-thumbnail" src={resolveAssetUrl(images[0])}
@@ -328,6 +345,9 @@ export function BusinessPage() {
                         <td>R$ {Number(product.price).toFixed(2)}</td>
                         <td>{product.stock}</td>
                         <td>{product.status}</td>
+                        <td>{storeFittingStatus ? <span className={`product-fitting-badge product-fitting-${fittingActive ? 'active' : configured ? 'paused' : 'off'}`}>
+                          {fittingStatus}
+                        </span> : '—'}</td>
                         <td className="product-table-actions">
                           <button
                             onClick={() => navigate(`/business/${businessId}/product/${product.id}/edit`)}
@@ -335,7 +355,7 @@ export function BusinessPage() {
                           >
                             Editar
                           </button>
-                          {fittingStoreId && fittingStoreId === businessId && images.length > 0 && <button
+                          {storeFittingStatus?.enabled && images.length > 0 && <button
                             type="button" className="btn-small" aria-expanded={fittingOpen}
                             aria-label={`Configurar provador de ${product.name}`}
                             aria-controls={fittingOpen ? `fitting-${product.id}` : undefined}
@@ -345,7 +365,8 @@ export function BusinessPage() {
                         </td>
                       </tr>
                       {fittingOpen && <tr id={`fitting-${product.id}`}>
-                        <td colSpan={7}><SellerFittingSettings productId={product.id} images={images} inline /></td>
+                        <td colSpan={8}><SellerFittingSettings productId={product.id} images={images} inline
+                          onSaved={enabled => updateProductFitting(product.id, enabled)} /></td>
                       </tr>}
                     </React.Fragment>;
                   })}

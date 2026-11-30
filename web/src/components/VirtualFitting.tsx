@@ -340,7 +340,9 @@ export function AdminFittingSwitch({ businessId }: { businessId: string }) {
     {error && <p role="alert">{error}</p>}</div>;
 }
 
-export function SellerFittingSettings({ productId, images, inline = false }: { productId: string; images: string[]; inline?: boolean }) {
+export function SellerFittingSettings({ productId, images, inline = false, onSaved }: {
+  productId: string; images: string[]; inline?: boolean; onSaved?: (enabled: boolean) => void;
+}) {
   const [settings, setSettings] = useState<ProductConfig>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -370,6 +372,7 @@ export function SellerFittingSettings({ productId, images, inline = false }: { p
         photoType: config.photo_type || 'flat-lay', sizeChart: config.size_chart || '',
       });
       setMessage('Configuração do provador salva.');
+      onSaved?.(Boolean(config.image_url));
     } catch (error) {
       setError(errorMessage(error, 'Não foi possível configurar o provador.'));
     } finally {

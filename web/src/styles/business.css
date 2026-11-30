@@ -283,6 +283,19 @@
   margin: .15rem .35rem .15rem 0;
 }
 
+.product-fitting-badge {
+  display: inline-block;
+  padding: .2rem .55rem;
+  border-radius: 999px;
+  font-size: .8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.product-fitting-active { background: #dcfce7; color: #166534; }
+.product-fitting-paused { background: #fef3c7; color: #92400e; }
+.product-fitting-off { background: #f3f4f6; color: #374151; }
+
 .store-payment-settings .payment-simulation {
   max-width: 20rem;
   margin-top: 1rem;
