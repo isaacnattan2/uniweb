@@ -1,0 +1,93 @@
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const { once } = require('node:events');
+const { S3Client, GetObjectCommand } = require('@aws-sdk/client-s3');
+const db = require('../dist/config/database');
+const { generateToken } = require('../dist/config/jwt');
+const app = require('../dist/app').default;
+const { catalogKey, processVirtualFitting } = require('../dist/services/VirtualFitting');
+
+test('isolates customer photos and keeps measurements out of the Runpod request', async t => {
+  const userId = 'f16cad2e-c08a-47ff-9847-e657f747a15a';
+  const photoId = '1e749b69-d4df-46e6-877a-900e784f6b1f';
+  const productId = '179e350a-7ca8-466c-a644-e9f328cfcc72';
+  const jobId = '31086114-5c58-46df-9a61-3c9b96388a5d';
+  const catalogImage = 'https://storage.example.test/catalog/products/efd6bd80-47bb-4b44-a927-2a6147fda10b.jpg';
+  const settings = {
+    AWS_ENDPOINT_URL_S3: 'https://storage.example.test',
+    AWS_REGION: 'us-east-2',
+    AWS_ACCESS_KEY_ID: 'test-key',
+    AWS_SECRET_ACCESS_KEY: 'test-secret',
+    NEON_STORAGE_BUCKET: 'catalog',
+    VIRTUAL_FITTING_PRIVATE_BUCKET: 'private-fitting',
+    RUNPOD_API_KEY: 'test-key',
+    RUNPOD_VIRTUAL_FITTING_ENDPOINT: 'example',
+  };
+  const previous = Object.fromEntries(Object.keys(settings).map(key => [key, process.env[key]]));
+  Object.assign(process.env, settings);
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+
+  const objects = [];
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+  t.mock.method(S3Client.prototype, 'send', async command => {
+    assert.ok(command instanceof GetObjectCommand);
+    objects.push(command.input);
+    return { ContentLength: jpeg.length, Body: { transformToByteArray: async () => jpeg } };
+  });
+
+  let processing = false;
+  t.mock.method(db, 'query', async (sql, values) => {
+    if (sql.includes('SELECT id, user_type FROM users')) return { rows: [{ id: userId, user_type: 'customer' }], rowCount: 1 };
+    if (sql.includes('SELECT id, mime_type FROM virtual_fitting_photos')) {
+      assert.deepEqual(values, [photoId, userId]);
+      return { rows: [], rowCount: 0 };
+    }
+    assert.ok(processing, sql);
+    if (sql.includes('FOR UPDATE SKIP LOCKED')) return { rows: [{
+      id: jobId, status: 'submitting', user_id: userId, product_id: productId, photo_id: photoId,
+      measurements: { chest: 90 },
+    }], rowCount: 1 };
+    if (sql.includes('JOIN virtual_fitting_stores')) return { rows: [{
+      image_url: catalogImage, category: 'tops', photo_type: 'flat-lay',
+    }], rowCount: 1 };
+    if (sql.includes('AND user_id = $2')) {
+      assert.deepEqual(values, [photoId, userId]);
+      return { rows: [{ id: photoId }], rowCount: 1 };
+    }
+    if (sql.includes("SET status = 'processing'")) {
+      assert.deepEqual(values, [jobId, 'remote-job']);
+      return { rows: [], rowCount: 1 };
+    }
+    assert.match(sql, /expires_at <= now/);
+    return { rows: [], rowCount: 0 };
+  });
+
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/virtual-fitting/photos/${photoId}/image`, {
+    headers: { Authorization: 'Bearer ' + generateToken({ id: userId }) },
+  });
+  assert.equal(response.status, 404);
+  await response.text();
+  assert.deepEqual(objects, []);
+  assert.equal(catalogKey('https://other.test/catalog/products/' + productId + '.jpg'), null);
+
+  processing = true;
+  const remote = t.mock.method(global, 'fetch', async (url, request) => {
+    assert.equal(url, 'https://api.runpod.ai/v2/example/run');
+    assert.deepEqual(JSON.parse(request.body).input, {
+      person_image_base64: jpeg.toString('base64'), garment_image_base64: jpeg.toString('base64'),
+      category: 'tops', garment_photo_type: 'flat-lay',
+    });
+    return new Response(JSON.stringify({ id: 'remote-job' }));
+  });
+  await processVirtualFitting();
+  assert.equal(remote.mock.callCount(), 1);
+  assert.deepEqual(objects.map(object => object.Bucket).sort(), ['catalog', 'private-fitting']);
+});

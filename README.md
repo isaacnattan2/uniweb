@@ -321,6 +321,24 @@ O mapa web usa MapLibre com dados do OpenStreetMap servidos pelo OpenFreeMap. Pa
 Aplique `backend/migrations/add_delivery_tracking.sql` e reinicie o backend e o Vite.
 O botão **Entrega em tempo real** aparece nos pedidos em andamento e consulta a última posição publicada pelo UniEntregador.
 
+## Provador virtual
+
+Aplique `backend/migrations/add_virtual_fitting.sql` depois da migração de fotos dos produtos.
+No ambiente do backend, configure `RUNPOD_API_KEY`, `RUNPOD_VIRTUAL_FITTING_ENDPOINT` e
+`VIRTUAL_FITTING_PRIVATE_BUCKET`. Use um bucket com acesso privado, separado de
+`NEON_STORAGE_BUCKET`, no mesmo endpoint S3. Confirme no ambiente de teste que a leitura
+anônima dos objetos falha e que o backend tem acesso de leitura, gravação e exclusão.
+
+Antes de habilitar uma loja, valide uma geração ponta a ponta com o endpoint escolhido.
+No admin, habilite o provador para a loja. Na edição de um produto, selecione uma foto
+de catálogo já salva (JPEG, PNG ou WebP de até 3 MB), a categoria e o tipo da foto.
+Se disponível, preencha a tabela da peça em centímetros. O cliente pode usar uma
+foto da galeria ou enviar uma nova pelo botão **Provar**.
+
+O backend envia ao Runpod as duas imagens, a categoria e o tipo da foto da peça.
+As medidas opcionais ficam no Uniweb para comparação com a tabela. Fotos temporárias
+expiram em uma hora e o histórico de provas expira após 24 horas.
+
 ## 🔧 Troubleshooting
 
 | Problema | Solução |

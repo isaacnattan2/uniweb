@@ -7,6 +7,7 @@ import { ImageGallery } from '../components/ImageGallery';
 import { RatingControl, RatingLabel } from '../components/RatingControl';
 import { MarketplaceCashbackBadge } from '../components/MarketplaceCashbackBadge';
 import { FavoriteButton } from '../components/CustomerFavorites';
+import { ProductFitting } from '../components/VirtualFitting';
 import '../styles/store-public.css';
 
 export function StorePublicPage() {
@@ -172,6 +173,8 @@ export function StorePublicPage() {
                   <button onClick={async () => { if (await handleAddToCart(selectedProduct)) setParams({}, { replace: true }); }} disabled={selectedProduct.stock <= 0} className="btn-primary btn-large">+ Adicionar ao carrinho</button>
                   <FavoriteButton {...selectedProduct} />
                 </div>
+                <ProductFitting key={selectedProduct.id} productId={selectedProduct.id}
+                  returnTo={`/store/${businessId}?product=${selectedProduct.id}`} />
               </div>
             </div>
             <div className="product-review-section">

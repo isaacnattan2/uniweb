@@ -4,6 +4,7 @@ import { useFeedback } from '../components/Feedback';
 import { useNavigate, useParams } from 'react-router-dom';
 import { getProductsByBusiness, resolveAssetUrl, updateProduct } from '../services/api';
 import { ImageDropzone } from '../components/ImageDropzone';
+import { SellerFittingSettings } from '../components/VirtualFitting';
 import '../styles/product-form.css';
 import '../styles/dropzone.css';
 
@@ -20,6 +21,7 @@ export function EditProductPage() {
     category: '',
   });
   const [images, setImages] = useState<string[]>([]);
+  const [savedImages, setSavedImages] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -54,6 +56,7 @@ export function EditProductPage() {
         });
 
         if (product.images && Array.isArray(product.images)) {
+          setSavedImages(product.images.map((img: { image_url: string }) => img.image_url));
           setImages(product.images.map((img: any) => resolveAssetUrl(img.image_url)));
         }
       } catch (err: any) {
@@ -213,6 +216,7 @@ export function EditProductPage() {
             </button>
           </div>
         </form>
+        {productId && <SellerFittingSettings key={productId} productId={productId} images={savedImages} />}
       </div>
     </div>
   );

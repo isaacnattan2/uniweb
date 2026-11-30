@@ -12,6 +12,7 @@ import shopRoutes from './routes/shop.routes';
 import orderRoutes from './routes/orders.routes';
 import uploadRoutes from './routes/upload.routes';
 import adminRoutes from './routes/admin.routes';
+import virtualFittingRoutes from './routes/virtualFitting.routes';
 import { getDriverAppTheme } from './controllers/DriverAppTheme';
 import { getRideAppRelease } from './controllers/RideAppRelease';
 
@@ -39,6 +40,7 @@ app.use('/api/cart', cartRoutes);
 app.use('/api/favorites', favoritesRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/virtual-fitting', virtualFittingRoutes);
 app.get('/api/app/theme', (req, res, next) => getDriverAppTheme(req, res).catch(next));
 app.get('/api/app/unicorrida/android', (req, res, next) => getRideAppRelease(res, false, req.query.channel === 'preview').catch(next));
 app.get('/api/app/unicorrida/android/download', (req, res, next) => getRideAppRelease(res, true, req.query.channel === 'preview').catch(next));

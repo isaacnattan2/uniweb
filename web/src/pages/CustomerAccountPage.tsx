@@ -1,4 +1,5 @@
 import { CustomerSavedCards } from '../components/CustomerSavedCards';
+import { VirtualFittingAccount } from '../components/VirtualFitting';
 import React, { useEffect, useRef, useState } from 'react';
 import { useFeedback } from '../components/Feedback';
 import axios from 'axios';
@@ -199,6 +200,7 @@ function CustomerAccount() {
               </section>
             </div>
             <CustomerSavedCards />
+            <VirtualFittingAccount />
           </div>
         )}
       </div>

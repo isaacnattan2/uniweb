@@ -358,7 +358,7 @@ export function resolveAssetUrl(url: string): string {
   return url;
 }
 
-const api: AxiosInstance = axios.create({
+export const api: AxiosInstance = axios.create({
   baseURL: API_URL,
   headers: {
     'Content-Type': 'application/json',

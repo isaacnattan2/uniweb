@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useFeedback } from '../components/Feedback';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { AdminBusiness, Seller, getAdminBusinesses, getSellers, setAdminBlock, transferBusiness, updateSeller } from '../services/api';
+import { AdminFittingSwitch } from '../components/VirtualFitting';
 import { AdminAds } from '../components/AdminAds';
 import { AdminAppTheme } from '../components/AdminAppTheme';
 import { AdminCategories } from '../components/AdminCategories';
@@ -144,6 +145,7 @@ function AdminManagementSection({ section }: { section: 'lojistas' | 'anuncios' 
         <div className="admin-seller-shop-details">
           <p>{business.category}</p>
           <p>{business.description}</p>
+          <AdminFittingSwitch businessId={business.id} />
           <p>
             {business.status === 'suspended' ? 'Bloqueio individual ativo' : business.status === 'inactive' ? 'Loja inativa' : business.owner_status === 'active' ? 'Loja ativa' : 'Bloqueada pelo status do lojista'}
             {business.status !== 'active' && business.owner_status !== 'active' && ' · Lojista sem acesso'}
