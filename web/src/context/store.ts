@@ -34,6 +34,7 @@ interface Product {
   stock: number;
   category: string;
   status: string;
+  images?: { image_url: string }[];
 }
 
 export interface CartItem {

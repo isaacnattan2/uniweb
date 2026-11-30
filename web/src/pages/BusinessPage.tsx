@@ -14,7 +14,8 @@ import { StoreWithdrawals } from '../components/StoreWithdrawals';
 import { StorePlatformFee } from '../components/StorePlatformFee';
 import { StorePaymentSettings } from '../components/StorePaymentSettings';
 import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { getBusiness, getProductsByBusiness, updateBusiness } from '../services/api';
+import { api, getBusiness, getProductsByBusiness, resolveAssetUrl, updateBusiness } from '../services/api';
+import { SellerFittingSettings } from '../components/VirtualFitting';
 import { useAuthStore, useBusinessStore, useProductStore } from '../context/store';
 import '../styles/dashboard.css';
 import '../styles/business.css';
@@ -63,6 +64,20 @@ export function BusinessPage() {
   const [address, setAddress] = useState(emptyDeliveryAddress);
   const [previousAddress, setPreviousAddress] = useState('');
   const [addressVersion, setAddressVersion] = useState(0);
+  const [fittingStoreId, setFittingStoreId] = useState<string>();
+  const [fittingProductId, setFittingProductId] = useState<string>();
+
+  useEffect(() => {
+    setFittingStoreId(undefined);
+    setFittingProductId(undefined);
+    if (!businessId || activeSection !== 'produtos') return;
+    const request = new AbortController();
+    api.get<{ enabled: boolean }>(`/virtual-fitting/stores/${businessId}`, { signal: request.signal })
+      .then(({ data }) => {
+        if (!request.signal.aborted && data.enabled) setFittingStoreId(businessId);
+      }).catch(() => {});
+    return () => request.abort();
+  }, [businessId, activeSection]);
 
   useEffect(() => {
     if (!businessId) return;
@@ -291,6 +306,7 @@ export function BusinessPage() {
               <table>
                 <thead>
                   <tr>
+                    <th>Foto</th>
                     <th>Nome</th>
                     <th>Categoria</th>
                     <th>Preço</th>
@@ -300,23 +316,39 @@ export function BusinessPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {products.map((product: any) => (
-                    <tr key={product.id}>
-                      <td>{product.name}</td>
-                      <td>{product.category}</td>
-                      <td>R$ {Number(product.price).toFixed(2)}</td>
-                      <td>{product.stock}</td>
-                      <td>{product.status}</td>
-                      <td>
-                        <button
-                          onClick={() => navigate(`/business/${businessId}/product/${product.id}/edit`)}
-                          className="btn-small"
-                        >
-                          Editar
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {products.map(product => {
+                    const images = product.images?.map(image => image.image_url) ?? [];
+                    const fittingOpen = fittingProductId === product.id;
+                    return <React.Fragment key={product.id}>
+                      <tr>
+                        <td>{images[0] ? <img className="product-table-thumbnail" src={resolveAssetUrl(images[0])}
+                          alt={`Foto de ${product.name}`} loading="lazy" /> : <span className="product-table-no-photo">Sem foto</span>}</td>
+                        <td>{product.name}</td>
+                        <td>{product.category}</td>
+                        <td>R$ {Number(product.price).toFixed(2)}</td>
+                        <td>{product.stock}</td>
+                        <td>{product.status}</td>
+                        <td className="product-table-actions">
+                          <button
+                            onClick={() => navigate(`/business/${businessId}/product/${product.id}/edit`)}
+                            className="btn-small"
+                          >
+                            Editar
+                          </button>
+                          {fittingStoreId && fittingStoreId === businessId && images.length > 0 && <button
+                            type="button" className="btn-small" aria-expanded={fittingOpen}
+                            aria-label={`Configurar provador de ${product.name}`}
+                            aria-controls={fittingOpen ? `fitting-${product.id}` : undefined}
+                            onClick={() => setFittingProductId(fittingOpen ? undefined : product.id)}>
+                            {fittingOpen ? 'Fechar provador' : 'Provador'}
+                          </button>}
+                        </td>
+                      </tr>
+                      {fittingOpen && <tr id={`fitting-${product.id}`}>
+                        <td colSpan={7}><SellerFittingSettings productId={product.id} images={images} inline /></td>
+                      </tr>}
+                    </React.Fragment>;
+                  })}
                 </tbody>
               </table>
             </div>

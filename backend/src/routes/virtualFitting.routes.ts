@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto';
 import { NextFunction, Response, Router } from 'express';
 import multer from 'multer';
 import { getClient, query } from '../config/database';
-import { AuthRequest, authMiddleware, requireAdmin, requireProductAccess } from '../middleware/auth';
+import { AuthRequest, authMiddleware, requireAdmin, requireBusinessAccess, requireProductAccess } from '../middleware/auth';
 import {
   catalogKey, deleteFittingImage, eligibleFittingProduct, fittingAvailable, fittingStorageAvailable, imageType, maxPhotoBytes,
   readFittingImage, virtualFittingCategories, writeFittingImage,
@@ -30,7 +30,7 @@ router.get('/availability/:id', route(async (req, res) => {
 
 router.use(authMiddleware);
 
-router.get('/stores/:id', requireAdmin, route(async (req, res) => {
+router.get('/stores/:id', requireBusinessAccess, route(async (req, res) => {
   const { rows: [store] } = await query('SELECT enabled FROM virtual_fitting_stores WHERE business_id = $1', [req.params.id]);
   res.json({ enabled: Boolean(store?.enabled) });
 }));

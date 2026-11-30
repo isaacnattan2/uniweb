@@ -42,8 +42,13 @@ test('isolates customer photos and keeps measurements out of the Runpod request'
   });
 
   let processing = false;
+  let role = 'customer';
   t.mock.method(db, 'query', async (sql, values) => {
-    if (sql.includes('SELECT id, user_type FROM users')) return { rows: [{ id: userId, user_type: 'customer' }], rowCount: 1 };
+    if (sql.includes('SELECT id, user_type FROM users')) return { rows: [{ id: userId, user_type: role }], rowCount: 1 };
+    if (sql.includes('SELECT owner_id FROM businesses')) {
+      return { rows: [{ owner_id: values[0] === productId ? userId : photoId }], rowCount: 1 };
+    }
+    if (sql.includes('SELECT enabled FROM virtual_fitting_stores')) return { rows: [{ enabled: true }], rowCount: 1 };
     if (sql.includes('SELECT id, mime_type FROM virtual_fitting_photos')) {
       assert.deepEqual(values, [photoId, userId]);
       return { rows: [], rowCount: 0 };
@@ -71,15 +76,26 @@ test('isolates customer photos and keeps measurements out of the Runpod request'
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => new Promise(resolve => server.close(resolve)));
-  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/virtual-fitting/photos/${photoId}/image`, {
-    headers: { Authorization: 'Bearer ' + generateToken({ id: userId }) },
-  });
+  const base = `http://127.0.0.1:${server.address().port}/api/virtual-fitting`;
+  const headers = { Authorization: 'Bearer ' + generateToken({ id: userId }) };
+  const response = await fetch(`${base}/photos/${photoId}/image`, { headers });
   assert.equal(response.status, 404);
   await response.text();
   assert.deepEqual(objects, []);
   assert.equal(catalogKey('https://other.test/catalog/products/' + productId + '.jpg'), null);
   assert.equal(catalogKey(catalogImage), catalogKeyForTest);
   assert.equal(catalogKey('https://storage.example.test/catalog/products/../avatars/profile.jpg'), null);
+
+  role = 'business';
+  const ownStore = await fetch(`${base}/stores/${productId}`, { headers });
+  assert.equal(ownStore.status, 200);
+  assert.deepEqual(await ownStore.json(), { enabled: true });
+  const otherStore = await fetch(`${base}/stores/${photoId}`, { headers });
+  assert.equal(otherStore.status, 403);
+  await otherStore.text();
+  const write = await fetch(`${base}/stores/${productId}`, { method: 'PUT', headers });
+  assert.equal(write.status, 403);
+  await write.text();
 
   processing = true;
   const remote = t.mock.method(global, 'fetch', async (url, request) => {

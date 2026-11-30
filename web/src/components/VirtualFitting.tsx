@@ -274,7 +274,7 @@ export function AdminFittingSwitch({ businessId }: { businessId: string }) {
     {error && <p role="alert">{error}</p>}</div>;
 }
 
-export function SellerFittingSettings({ productId, images }: { productId: string; images: string[] }) {
+export function SellerFittingSettings({ productId, images, inline = false }: { productId: string; images: string[]; inline?: boolean }) {
   const [settings, setSettings] = useState<ProductConfig>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -287,7 +287,11 @@ export function SellerFittingSettings({ productId, images }: { productId: string
       });
     return () => request.abort();
   }, [productId]);
-  if (!settings?.enabled) return error ? <p role="alert">{error}</p> : null;
+  if (!settings?.enabled) {
+    if (error) return <p role="alert">{error}</p>;
+    if (!inline) return null;
+    return <p role="status">{settings ? 'O provador está desabilitado para esta loja.' : 'Carregando provador…'}</p>;
+  }
   const config = settings;
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
