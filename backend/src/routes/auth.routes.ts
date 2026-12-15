@@ -20,6 +20,7 @@ const router = Router();
 router.post('/register', (req, res) => AuthController.register(req, res));
 router.post('/register/driver', (req, res, next) => registerDriver(req, res).catch(next));
 router.post('/login', (req, res) => AuthController.login(req, res));
+router.post('/login/google', (req, res) => AuthController.loginWithGoogle(req, res));
 router.get('/me/cards', authMiddleware, customerCards);
 router.post('/me/cards', authMiddleware, customerCards);
 router.delete('/me/cards/:id', authMiddleware, customerCards);

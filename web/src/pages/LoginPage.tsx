@@ -1,7 +1,8 @@
 import { AuthBrand } from '../components/AuthBrand';
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { loginUser } from '../services/api';
+import { loginUser, loginWithGoogle } from '../services/api';
+import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { useAuthStore } from '../context/store';
 import { isSegmentShopDestination } from '../utils/shopSegments';
 import '../styles/auth.css';
@@ -38,6 +39,25 @@ export function LoginPage({ driver = false }: { driver?: boolean }) {
         user.user_type === 'driver' ? '/driver' : customerDestination, { replace: true });
     } catch (err: any) {
       setError(err.response?.data?.error || 'Não foi possível entrar. Verifique seus dados e tente novamente.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleGoogleLogin(credential: string) {
+    setError('');
+    setWrongEntry(false);
+    setLoading(true);
+    try {
+      const { user, token } = await loginWithGoogle(credential);
+      login(token, user.id, user.user_type);
+      const from = location.state?.from;
+      const customerDestination = typeof from === 'string' && (from === '/cart' || from === '/account#fitting-account-title' || isSegmentShopDestination(from) ||
+        /^\/store\/[\da-f-]{36}(?:\?product=[\da-f-]{36})?$/i.test(from) ||
+        /^\/order\/[\da-f-]{36}$/i.test(from)) ? from : '/shop';
+      navigate(customerDestination, { replace: true });
+    } catch (err: any) {
+      setError(err.response?.data?.error || 'Não foi possível entrar com o Google.');
     } finally {
       setLoading(false);
     }
@@ -82,6 +102,11 @@ export function LoginPage({ driver = false }: { driver?: boolean }) {
             {loading ? 'Entrando...' : 'Entrar'}
           </button>
         </form>
+
+        {!driver && <>
+          <div className="auth-divider" aria-hidden="true"><span>ou</span></div>
+          <GoogleSignInButton onCredential={handleGoogleLogin} onError={setError} />
+        </>}
 
         <p className="register-link">
           <Link to={driver ? '/register/driver' : '/register'} state={location.state}>Cadastrar</Link>

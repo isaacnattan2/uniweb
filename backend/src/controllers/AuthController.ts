@@ -41,6 +41,19 @@ export class AuthController {
       res.status(401).json({ error: error.message });
     }
   }
+
+  async loginWithGoogle(req: AuthRequest, res: Response) {
+    try {
+      const credential = typeof req.body?.credential === 'string' ? req.body.credential : '';
+      if (!credential) return res.status(400).json({ error: 'Credencial do Google obrigatória.' });
+
+      const { user, token } = await AuthService.loginWithGoogle(credential);
+      return res.json({ user, token });
+    } catch (error: any) {
+      return res.status(401).json({ error: error.message || 'Não foi possível entrar com o Google.' });
+    }
+  }
+
 }
 
 export default new AuthController();

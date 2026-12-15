@@ -384,6 +384,10 @@ export async function loginUser(email: string, password: string) {
   return response.data;
 }
 
+export async function loginWithGoogle(credential: string) {
+  return (await api.post('/auth/login/google', { credential })).data;
+}
+
 export async function getCurrentUser(): Promise<{ id: string; user_type: UserType }> {
   const response = await api.get('/auth/me');
   return response.data;
